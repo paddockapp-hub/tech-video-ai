@@ -374,12 +374,11 @@ export const DB = {
 
   getConfig: (): SystemConfig =>
     readJson<SystemConfig>("config.json", {
-      bankName: "토스뱅크",
-      accountNumber: "1000-1234-5678",
-      accountHolder: "주식회사 쇼츠메이킹",
-      transferNotice:
-        "입금자명 뒤에 고유 입금 코드를 함께 적어주시면 빠른 확인이 가능합니다. (예: 홍길동SM9F)",
-      allowAutoBankTransfer: true,
+      bankName: "",
+      accountNumber: "",
+      accountHolder: "",
+      transferNotice: "입금 계좌는 운영자가 확인 후 안내합니다.",
+      allowAutoBankTransfer: false,
       tierLimits: {
         free: 3,
         basic: 30,

@@ -239,7 +239,7 @@ export default function MembershipPage() {
             AI 숏츠 멤버십 플랜
           </h1>
           <p className="mt-3 text-slate-400 max-w-xl mx-auto text-sm sm:text-base">
-            3D 시네마틱 영상 + AI 보이스 + BGM 덕킹까지 포함된 고품질 숏츠를 월정액으로 무제한 제작하세요.
+            플랜과 사용량을 확인하세요. 계좌이체가 제공되는 환경에서는 운영자가 입금을 확인한 뒤 멤버십을 활성화합니다.
           </p>
           {billingAvailable && <div className="mt-6 inline-flex rounded-full border border-slate-700 bg-slate-900 p-1">
             <button
@@ -505,7 +505,7 @@ export default function MembershipPage() {
                 {selectedTier.toUpperCase()} 멤버십 계좌이체 신청
               </h3>
               <p className="text-xs text-slate-400 mb-6">
-                입금자 정보를 입력해주시면 입금 확인 즉시 멤버십이 활성화됩니다.
+                입금 신청 후 실제 입금을 완료해 주세요. 운영자가 입금을 직접 확인한 뒤 멤버십을 활성화합니다.
               </p>
 
               {error && (

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, BankTransferRequest, MembershipTier } from "@/lib/db";
 import { isBillingCycle, membershipQuoteMap, quoteMembershipPrice } from "@/lib/billing";
-import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
+import {
+  BANK_TRANSFER_DISABLED_MESSAGE,
+  isManualBankTransferEnabled,
+} from "@/lib/feature-flags";
 
 function generateUniqueDepositCode(existingCodes: Set<string>): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 혼동하기 쉬운 I, O, 0, 1 제외
@@ -28,7 +31,7 @@ export async function GET() {
   const allTransfers = DB.getTransfers();
   const myTransfers = allTransfers.filter((t) => t.userId === user.id);
 
-  const billingAvailable = arePaymentsEnabled();
+  const billingAvailable = isManualBankTransferEnabled(config);
   return NextResponse.json({
     billingAvailable,
     bankConfig: billingAvailable
@@ -50,8 +53,12 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  if (!arePaymentsEnabled()) {
-    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  const config = DB.getConfig();
+  if (!isManualBankTransferEnabled(config)) {
+    return NextResponse.json(
+      { error: BANK_TRANSFER_DISABLED_MESSAGE },
+      { status: 503 }
+    );
   }
 
   const user = await getCurrentUser();
@@ -86,7 +93,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const config = DB.getConfig();
   const quote = quoteMembershipPrice(config.tierPricesKRW[tier as MembershipTier] || 0, cycle);
   const amountKRW = quote.amountKRW;
 
