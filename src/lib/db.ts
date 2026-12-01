@@ -122,18 +122,19 @@ export interface OpenAIIntegration {
 }
 
 // Vercel / AWS Lambda 등 서버리스 환경(Read-only root) 지원
-const isServerless = process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+export const isServerlessEnvironment =
+  process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 const SOURCE_DB_DIR = path.join(process.cwd(), "data", "db");
 
-export const DB_DIR = isServerless
+export const DB_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "db")
   : path.join(process.cwd(), "data", "db");
 
-export const LOCK_DIR = isServerless
+export const LOCK_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "locks")
   : path.join(process.cwd(), "data", "locks");
 
-export const BACKUP_DIR = isServerless
+export const BACKUP_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "backups")
   : path.join(process.cwd(), "data", "backups");
 
@@ -149,7 +150,7 @@ function ensureDbDir() {
   }
 
   // 서버리스 환경일 경우 프로젝트에 번들된 초기 시드 JSON 파일들을 /tmp로 초기 복사
-  if (isServerless && fs.existsSync(SOURCE_DB_DIR)) {
+  if (isServerlessEnvironment && fs.existsSync(SOURCE_DB_DIR)) {
     try {
       const files = fs.readdirSync(SOURCE_DB_DIR);
       for (const file of files) {

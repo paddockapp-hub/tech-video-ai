@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -11,6 +12,10 @@ async function requireAdmin() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });

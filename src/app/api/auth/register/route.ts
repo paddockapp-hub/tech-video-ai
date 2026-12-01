@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DB, User } from "@/lib/db";
-import { hashPassword, createSessionToken, setSessionCookie, seedInitialAdmin, checkLoginRateLimit, recordFailedLogin, extractClientIP } from "@/lib/auth";
+import { hashPassword, createSessionToken, setSessionCookie, seedInitialAdmin, checkLoginRateLimit, recordFailedLogin, extractClientIP, isAuthConfigurationReady } from "@/lib/auth";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: NextRequest) {
+  if (!isAuthConfigurationReady()) {
+    return NextResponse.json(
+      { error: "계정 기능은 영구 저장소와 보안 설정을 구성한 뒤 사용할 수 있습니다." },
+      { status: 503 }
+    );
+  }
+
   try {
     await seedInitialAdmin();
 
@@ -106,7 +113,7 @@ export async function POST(req: NextRequest) {
       name: result.user.name,
     });
 
-    setSessionCookie(token);
+    await setSessionCookie(token);
 
     const { passwordHash: _, ...safeUser } = result.user;
     return NextResponse.json({ success: true, user: safeUser });

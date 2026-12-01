@@ -46,7 +46,7 @@ interface TransferItem {
 export default function MembershipPage() {
   const [user, setUser] = useState<any>(null);
   const [bankConfig, setBankConfig] = useState<BankConfig | null>(null);
-  const [billingAvailable, setBillingAvailable] = useState(true);
+  const [billingAvailable, setBillingAvailable] = useState(false);
   const [transfers, setTransfers] = useState<TransferItem[]>([]);
   const [selectedTier, setSelectedTier] = useState<"basic" | "standard" | "premium">("standard");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
@@ -77,8 +77,7 @@ export default function MembershipPage() {
       }
 
       const transData = await transRes.json();
-      // billingAvailable은 항상 true로 유지 (결제 UI 활성화)
-      setBillingAvailable(true);
+      setBillingAvailable(transData.billingAvailable === true);
       if (transData.bankConfig) {
         setBankConfig(transData.bankConfig);
       }
@@ -242,7 +241,7 @@ export default function MembershipPage() {
           <p className="mt-3 text-slate-400 max-w-xl mx-auto text-sm sm:text-base">
             3D 시네마틱 영상 + AI 보이스 + BGM 덕킹까지 포함된 고품질 숏츠를 월정액으로 무제한 제작하세요.
           </p>
-          <div className="mt-6 inline-flex rounded-full border border-slate-700 bg-slate-900 p-1">
+          {billingAvailable && <div className="mt-6 inline-flex rounded-full border border-slate-700 bg-slate-900 p-1">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
@@ -265,10 +264,16 @@ export default function MembershipPage() {
             >
               연간 결제 · {ANNUAL_DISCOUNT_PERCENT}% 할인
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* 멤버십 안내 */}
+        {!billingAvailable && (
+          <div className="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-center text-sm text-amber-200">
+            멤버십은 출시 준비 중입니다. 현재 결제를 받지 않으며 계좌 정보도 제공하지 않습니다.
+            아래 가격은 예정 가격이며 구매 신청 및 결제 승인은 비활성화되어 있습니다.
+          </div>
+        )}
 
         {/* 내 현재 멤버십 상태 카드 */}
         {user && (
@@ -354,18 +359,12 @@ export default function MembershipPage() {
                 <p className="text-xs text-slate-400 mb-6">{t.desc}</p>
 
                 <div className="mb-6 flex items-baseline gap-1">
-                  {billingAvailable ? (
-                    <>
-                      <span className="text-3xl font-extrabold text-white">
-                        {t.price.toLocaleString()}
-                      </span>
-                      <span className="text-sm font-semibold text-slate-400">
-                        원 / {billingCycle === "annual" ? "년" : "월"}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-xl font-bold text-slate-400">현재 결제 중지</span>
-                  )}
+                  <span className={`text-3xl font-extrabold ${billingAvailable ? "text-white" : "text-slate-400"}`}>
+                    {t.price.toLocaleString()}
+                  </span>
+                  <span className="text-sm font-semibold text-slate-400">
+                    원 / {billingCycle === "annual" ? "년" : "월"}
+                  </span>
                 </div>
 
                 <div className="space-y-3 border-t border-slate-800/80 pt-6">
@@ -399,7 +398,7 @@ export default function MembershipPage() {
                     : "bg-slate-800 text-white hover:bg-slate-700"
                 }`}
               >
-                {billingAvailable ? `${t.name} 플랜 신청하기` : "결제 신청 일시 중지"}
+                {billingAvailable ? `${t.name} 플랜 신청하기` : "출시 준비 중"}
               </button>
             </div>
           ))}
@@ -481,7 +480,7 @@ export default function MembershipPage() {
                       </p>
                     </div>
 
-                    {item.status === "pending_deposit" && (
+                    {billingAvailable && item.status === "pending_deposit" && (
                       <button
                         onClick={() => handleRequestConfirm(item.id)}
                         disabled={confirmingId === item.id}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 
 async function requireAuth() {
   const user = await getCurrentUser();
@@ -11,6 +12,10 @@ async function requireAuth() {
 }
 
 export async function GET() {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const user = await requireAuth();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -21,6 +26,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const user = await requireAuth();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });

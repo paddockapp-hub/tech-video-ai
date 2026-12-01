@@ -11,9 +11,17 @@ import {
   checkLoginRateLimit,
   recordFailedLogin,
   resetLoginAttempts,
+  isAuthConfigurationReady,
 } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
+  if (!isAuthConfigurationReady()) {
+    return NextResponse.json(
+      { error: "계정 기능은 영구 저장소와 보안 설정을 구성한 뒤 사용할 수 있습니다." },
+      { status: 503 }
+    );
+  }
+
   try {
     await seedInitialAdmin();
 
@@ -91,7 +99,7 @@ export async function POST(req: NextRequest) {
       name: user.name,
     });
 
-    setSessionCookie(token);
+    await setSessionCookie(token);
 
     const { passwordHash: _, ...safeUser } = user;
     return NextResponse.json({ success: true, user: safeUser });

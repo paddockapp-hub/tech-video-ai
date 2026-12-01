@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, BankTransferRequest, MembershipTier } from "@/lib/db";
 import { isBillingCycle, membershipQuoteMap, quoteMembershipPrice } from "@/lib/billing";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 
 function generateUniqueDepositCode(existingCodes: Set<string>): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 혼동하기 쉬운 I, O, 0, 1 제외
@@ -27,17 +28,21 @@ export async function GET() {
   const allTransfers = DB.getTransfers();
   const myTransfers = allTransfers.filter((t) => t.userId === user.id);
 
-  const billingAvailable = true;
+  const billingAvailable = arePaymentsEnabled();
   return NextResponse.json({
     billingAvailable,
-    bankConfig: {
-      bankName: config.bankName,
-      accountNumber: config.accountNumber,
-      accountHolder: config.accountHolder,
-      transferNotice: config.transferNotice,
-      tierLimits: config.tierLimits,
-      tierPricesKRW: config.tierPricesKRW,
-    },
+    bankConfig: billingAvailable
+      ? {
+          bankName: config.bankName,
+          accountNumber: config.accountNumber,
+          accountHolder: config.accountHolder,
+          transferNotice: config.transferNotice,
+          tierLimits: config.tierLimits,
+          tierPricesKRW: config.tierPricesKRW,
+        }
+      : null,
+    tierLimits: config.tierLimits,
+    tierPricesKRW: config.tierPricesKRW,
     billingQuotes: membershipQuoteMap(config.tierPricesKRW),
     annualDiscountPercent: 20,
     transfers: myTransfers,
@@ -45,6 +50,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });

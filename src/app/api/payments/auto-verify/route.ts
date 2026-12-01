@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
 
 /**
  * 토스 입금 확인 웹훅 연동
@@ -35,6 +36,10 @@ async function checkTossDeposit(accountNumber: string, amount: number, depositCo
  * CRON job이나 Vercel Cron으로 실행되어야 함
  */
 export async function GET() {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const admin = await getCurrentUser();
   if (!admin || admin.role !== "admin") {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
@@ -83,6 +88,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const body = await req.json();
   const { purchaseId, accountNumber, amount, depositCode } = body;
 

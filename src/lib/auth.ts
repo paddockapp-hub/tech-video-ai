@@ -2,11 +2,24 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
-import { DB, User } from "./db";
+import { randomBytes } from "node:crypto";
+import { DB, isServerlessEnvironment, User } from "./db";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "shortsmaking-super-secure-production-secret-key-2026"
-);
+const DEVELOPMENT_JWT_SECRET = randomBytes(32).toString("base64url");
+
+export function isAuthConfigurationReady(): boolean {
+  if (isServerlessEnvironment) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  return Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32);
+}
+
+function getJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production" && (!secret || secret.length < 32)) {
+    throw new Error("JWT_SECRET must be configured with at least 32 characters.");
+  }
+  return new TextEncoder().encode(secret || DEVELOPMENT_JWT_SECRET);
+}
 
 const TOKEN_COOKIE = "sm_session";
 
@@ -158,12 +171,12 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(JWT_SECRET);
+    .sign(getJwtSecret());
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     return payload as unknown as SessionPayload;
   } catch {
     return null;
@@ -174,7 +187,8 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
  * 현재 로그인 사용자 검증 (세션 토큰 + DB 실시간 상태 교차 검증)
  */
 export async function getCurrentUser(): Promise<User | null> {
-  const cookieStore = cookies();
+  if (isServerlessEnvironment) return null;
+  const cookieStore = await cookies();
   const token = cookieStore.get(TOKEN_COOKIE)?.value;
   if (!token) return null;
 
@@ -232,8 +246,8 @@ export async function requireAdmin(): Promise<User | null> {
   return user;
 }
 
-export function setSessionCookie(token: string) {
-  const cookieStore = cookies();
+export async function setSessionCookie(token: string) {
+  const cookieStore = await cookies();
   cookieStore.set(TOKEN_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -243,8 +257,8 @@ export function setSessionCookie(token: string) {
   });
 }
 
-export function clearSessionCookie() {
-  const cookieStore = cookies();
+export async function clearSessionCookie() {
+  const cookieStore = await cookies();
   cookieStore.set(TOKEN_COOKIE, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -258,45 +272,39 @@ export function clearSessionCookie() {
  * 기본 관리자 계정 시딩
  */
 export async function seedInitialAdmin(): Promise<void> {
-  const users = DB.getUsers();
-  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || "admin@shortsmaking.ai").trim().toLowerCase();
-  const initialPass = process.env.ADMIN_INITIAL_PASSWORD || "ckdgh0828!";
+  const configuredEmail = process.env.ADMIN_INITIAL_EMAIL?.trim().toLowerCase();
+  const initialPass = process.env.ADMIN_INITIAL_PASSWORD;
+  if (!configuredEmail || !initialPass) return;
+  if (initialPass.length < 16) {
+    throw new Error("ADMIN_INITIAL_PASSWORD must contain at least 16 characters.");
+  }
 
+  const users = DB.getUsers();
   const existingAdmin = users.find(
-    (u) => u.role === "admin" || u.email.toLowerCase() === adminEmail
+    (u) => u.role === "admin" || u.email.toLowerCase() === configuredEmail
   );
 
-  if (!existingAdmin) {
-    const hash = await hashPassword(initialPass);
-    const nextMonth = new Date();
-    nextMonth.setDate(nextMonth.getDate() + 30);
+  if (existingAdmin) return;
 
-    const admin: User = {
-      id: "admin_root",
-      email: adminEmail,
-      passwordHash: hash,
-      name: "최고 관리자",
-      role: "admin",
-      status: "active",
-      membershipTier: "premium",
-      monthlyLimit: 9999,
-      usedCredits: 0,
-      bonusCredits: 9999,
-      nextResetDate: nextMonth.toISOString(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    users.push(admin);
-    DB.setUsers(users);
-  } else {
-    // 이미 존재하는 관리자의 비밀번호를 ckdgh0828!로 동기화 검증
-    const matches = await verifyPassword(initialPass, existingAdmin.passwordHash);
-    if (!matches) {
-      existingAdmin.passwordHash = await hashPassword(initialPass);
-      existingAdmin.role = "admin";
-      existingAdmin.status = "active";
-      existingAdmin.updatedAt = new Date().toISOString();
-      DB.setUsers(users);
-    }
-  }
+  const hash = await hashPassword(initialPass);
+  const nextMonth = new Date();
+  nextMonth.setDate(nextMonth.getDate() + 30);
+
+  const admin: User = {
+    id: "admin_root",
+    email: configuredEmail,
+    passwordHash: hash,
+    name: "최고 관리자",
+    role: "admin",
+    status: "active",
+    membershipTier: "premium",
+    monthlyLimit: 9999,
+    usedCredits: 0,
+    bonusCredits: 9999,
+    nextResetDate: nextMonth.toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  users.push(admin);
+  DB.setUsers(users);
 }
