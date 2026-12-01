@@ -41,7 +41,7 @@ interface PipelineResult {
 }
 
 function estimateDuration(script: string) {
-  return Math.max(12, Math.min(30, Math.ceil(script.length / 7)));
+  return Math.max(12, Math.min(60, Math.ceil(script.length / 5)));
 }
 
 export default function AutoPage() {
@@ -104,7 +104,7 @@ export default function AutoPage() {
     const res = generateScriptTemplate({
       category: catId,
       subcategory: subId,
-      targetDurationSec: 45,
+      targetDurationSec: 50,
     });
     setTitle(res.title);
     setScript(res.narrationScript);
@@ -115,7 +115,7 @@ export default function AutoPage() {
       category: selectedCategory,
       subcategory: selectedSubcategory,
       customTopic,
-      targetDurationSec: 45,
+      targetDurationSec: 50,
     });
     setScript(res.narrationScript);
   }
@@ -161,15 +161,14 @@ export default function AutoPage() {
             script: script.trim(),
             title: title.trim(),
             category: selectedCategory,
+            engineeringSubcategory: selectedSubcategory,
             durationSec,
             onProgress: (progress) => {
               setProgress(`3D 장면 렌더링·영상 인코딩 중... ${Math.round(progress * 100)}%`);
             },
           });
       const metadata = await inspectBrowserVideo(blob);
-      const durationMatches =
-        metadata.durationSec === null ||
-        Math.abs(metadata.durationSec - durationSec) <= 2;
+      const durationMatches = Math.abs(metadata.durationSec - durationSec) <= 2;
       const qualityPassed =
         metadata.width === BROWSER_VIDEO_SPEC.width &&
         metadata.height === BROWSER_VIDEO_SPEC.height &&
@@ -177,12 +176,12 @@ export default function AutoPage() {
 
       if (!qualityPassed) {
         throw new Error(
-          `영상 품질 검증 실패: ${metadata.width}×${metadata.height}, ${metadata.durationSec?.toFixed(1) ?? "길이 확인 불가"}초`,
+          `영상 품질 검증 실패: ${metadata.width}×${metadata.height}, ${metadata.durationSec.toFixed(1)}초`,
         );
       }
 
       const video = URL.createObjectURL(blob);
-      const verifiedDuration = metadata.durationSec ?? durationSec;
+      const verifiedDuration = metadata.durationSec;
 
       setResult({
         video,
@@ -320,7 +319,7 @@ export default function AutoPage() {
           <div className="mb-6 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
             <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5 mb-2">
               <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              추천 1~3초 바이럴 후킹 문장 (클릭 시 제목에 적용)
+              추천 1~3초 바이럴 후킹 문장
             </span>
             <div className="flex flex-wrap gap-2">
               {activeSubcategory.recommendedHooks.map((hk, i) => (
@@ -334,6 +333,30 @@ export default function AutoPage() {
                   className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:border-indigo-500 hover:text-indigo-300 transition text-left"
                 >
                   &ldquo;{hk}&rdquo;
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeSubcategory && (
+          <div className="mb-6 rounded-2xl border border-cyan-500/20 bg-slate-900/40 p-4">
+            <span className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+              <Layers className="h-3.5 w-3.5 text-cyan-400" />
+              주제별 영상 아이디어 · 선택하면 해당 주제의 상세 대본이 만들어집니다
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {activeSubcategory.sampleTopics.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  onClick={() => {
+                    setTitle(topic);
+                    handleAutoGenerateScript(topic);
+                  }}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-left text-xs text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300"
+                >
+                  {topic}
                 </button>
               ))}
             </div>
@@ -360,7 +383,7 @@ export default function AutoPage() {
           <div>
             <div className="mb-2 flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-300">
-                나레이션 스크립트 (줄바꿈 단위로 문장이 분할됩니다)
+                상세 해설 대본 (문장마다 자막 장면이 바뀌며, 현재 렌더는 음성 없이 자막과 음악을 제공합니다)
               </label>
               <button
                 type="button"
@@ -382,7 +405,7 @@ export default function AutoPage() {
               className="w-full rounded-2xl border border-slate-700 bg-slate-800/60 p-4 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 outline-none font-sans leading-relaxed"
             />
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-              <span>{script.length}자 · 약 {Math.round(script.length / 5.5)}초 분량</span>
+              <span>{script.length}자 · 영상 약 {estimateDuration(script)}초</span>
               <span>실시간 3D 렌더 · 예상 {estimateDuration(script)}초 · 나레이션 TTS 없음 · 신디사이저 배경음 포함</span>
             </div>
           </div>
@@ -492,7 +515,7 @@ export default function AutoPage() {
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5 space-y-2">
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
                   <p className="text-xs text-slate-300">· 포맷: {renderMode === "ai1080" ? "AI 합성" : "3D"} {result.format} · {BROWSER_VIDEO_SPEC.width}×{BROWSER_VIDEO_SPEC.height} · {BROWSER_VIDEO_SPEC.frameRate}fps · 10Mbps 인코딩 목표</p>
-                  <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 나레이션 TTS 없음 · 신디사이저 배경음 포함</p>
+                  <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 문장별 자막 · 나레이션 TTS 없음 · 신디사이저 배경음 포함</p>
                   <p className="text-xs text-slate-300">· 비주얼: {renderMode === "ai1080" ? "Seedance AI 장면 3개, 한국어 자막 합성" : "주제별 3D 컷어웨이, 재질 텍스처, 시네마틱 카메라"}</p>
                   <p className="text-xs text-slate-300">· 자막: 바이럴 임팩트 하이라이트 텍스트</p>
                 </div>

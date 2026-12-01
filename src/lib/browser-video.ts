@@ -2,12 +2,14 @@
 // Cinematic 3D Shorts Video Renderer (WebGL + Web Audio Synthesizer)
 // =============================================================================
 
+import fixWebmDuration from "fix-webm-duration";
 import { CinematicEngineeringScene } from "./cinematic-scene";
 
 export interface BrowserVideoOptions {
   title: string;
   script: string;
   category: "education" | "engineering";
+  engineeringSubcategory?: string;
   durationSec: number;
   onProgress?: (progress: number) => void;
 }
@@ -531,7 +533,7 @@ export function createSynthesizedAudioStream(audioCtx: AudioContext, durationSec
 export interface BrowserVideoMetadata {
   width: number;
   height: number;
-  durationSec: number | null;
+  durationSec: number;
 }
 
 export function inspectBrowserVideo(blob: Blob): Promise<BrowserVideoMetadata> {
@@ -558,12 +560,15 @@ export function inspectBrowserVideo(blob: Blob): Promise<BrowserVideoMetadata> {
       reject(error);
     };
     const handleLoadedData = () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        fail(new Error("생성한 WebM에 유효한 재생 시간이 없습니다."));
+        return;
+      }
+
       const metadata = {
         width: video.videoWidth,
         height: video.videoHeight,
-        durationSec: Number.isFinite(video.duration) && video.duration > 0
-          ? video.duration
-          : null,
+        durationSec: video.duration,
       };
 
       if (metadata.width <= 0 || metadata.height <= 0) {
@@ -599,6 +604,7 @@ export async function renderBrowserVideo({
   title,
   script,
   category,
+  engineeringSubcategory,
   durationSec,
   onProgress,
 }: BrowserVideoOptions): Promise<Blob> {
@@ -638,6 +644,7 @@ export async function renderBrowserVideo({
         script,
         BROWSER_VIDEO_SPEC.width,
         BROWSER_VIDEO_SPEC.height,
+        engineeringSubcategory ?? "",
       )
     : null;
   const videoStream = canvas.captureStream(BROWSER_VIDEO_SPEC.frameRate);
@@ -645,6 +652,7 @@ export async function renderBrowserVideo({
   let combinedStream = videoStream;
   let audioCtx: AudioContext | null = null;
   let recorder: MediaRecorder | null = null;
+  let recordingStartedAt: number | null = null;
   let animationFrameId: number | null = null;
   let rejectFrameLoop: ((error: Error) => void) | null = null;
   const particles = cinematicScene ? [] : initParticles(110);
@@ -692,6 +700,7 @@ export async function renderBrowserVideo({
     });
 
     activeRecorder.start(400);
+    recordingStartedAt = performance.now();
     const renderPromise = new Promise<void>((resolve, reject) => {
       rejectFrameLoop = reject;
       const renderFrame = () => {
@@ -725,9 +734,16 @@ export async function renderBrowserVideo({
       animationFrameId = requestAnimationFrame(renderFrame);
     });
 
-    const [blob] = await Promise.all([recordingPromise, renderPromise] as const);
-    if (blob.size === 0) {
+    const [recordedBlob] = await Promise.all([recordingPromise, renderPromise] as const);
+    if (recordedBlob.size === 0) {
       throw new Error("생성된 영상 데이터가 비어 있습니다.");
+    }
+    const recordingDurationMs = Math.round(
+      performance.now() - (recordingStartedAt ?? startedAt),
+    );
+    const blob = await fixWebmDuration(recordedBlob, recordingDurationMs, { logger: false });
+    if (blob.size === 0) {
+      throw new Error("WebM 재생 시간 메타데이터를 기록하지 못했습니다.");
     }
     return blob;
   } finally {
