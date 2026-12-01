@@ -16,11 +16,15 @@ import {
   Layers,
   ChevronRight,
   ShieldCheck,
+  Copy,
+  FileText,
+  Music2,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { CATEGORIES } from "@/lib/categories";
 import { generateScriptTemplate } from "@/lib/script-generator";
 import { renderBrowserVideo } from "@/lib/browser-video";
+import { createTikTokPackage } from "@/lib/video-deliverables";
 
 type PipelineStatus = "idle" | "generating" | "success" | "error";
 
@@ -48,11 +52,15 @@ export default function AutoPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [captionCopied, setCaptionCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval>>();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const activeCategoryGroup = CATEGORIES.find((c) => c.id === selectedCategory);
   const activeSubcategory = activeCategoryGroup?.items.find((i) => i.id === selectedSubcategory);
+  const tiktokPackage = result
+    ? createTikTokPackage(title, script, result.durationSec, selectedCategory)
+    : null;
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -110,6 +118,30 @@ export default function AutoPage() {
       targetDurationSec: 45,
     });
     setScript(res.narrationScript);
+  }
+
+  async function handleCopyCaption() {
+    if (!tiktokPackage) return;
+    try {
+      await navigator.clipboard.writeText(tiktokPackage.caption);
+      setCaptionCopied(true);
+      window.setTimeout(() => setCaptionCopied(false), 2000);
+    } catch {
+      setError("캡션 복사에 실패했습니다. 브라우저 권한을 확인하고 다시 시도해주세요.");
+    }
+  }
+
+  function handleDownloadSubtitles() {
+    if (!tiktokPackage?.subtitles) return;
+    const blob = new Blob([tiktokPackage.subtitles], {
+      type: "text/plain;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${title.replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "shorts"}.srt`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   async function handleGenerate() {
@@ -194,7 +226,7 @@ export default function AutoPage() {
             3D 과학 & 공학 메커니즘 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            입체 3D 지오메트리, 네온 파티클 필드, 바이럴 하이라이트 자막 및 사운드트랙이 결합된 고퀄리티 9:16 쇼츠 영상을 원클릭으로 제작합니다.
+            브라우저에서 9:16 WebM 영상을 만들고, TikTok 게시용 캡션·해시태그와 자막 파일까지 준비합니다.
           </p>
         </div>
 
@@ -416,7 +448,7 @@ export default function AutoPage() {
               </div>
             </div>
 
-            <div className="grid gap-8 lg:grid-cols-2 items-center">
+            <div className="grid gap-8 lg:grid-cols-2 items-start">
               {/* 세로 비디오 플레이어 */}
               {result.video && (
                 <div className="relative mx-auto w-full max-w-[320px] overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-2xl">
@@ -454,6 +486,62 @@ export default function AutoPage() {
                   )}
                 </div>
               </div>
+
+              {tiktokPackage && (
+                <div className="mt-8 grid gap-4 border-t border-slate-800 pt-8 lg:grid-cols-2">
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-white">
+                        <Copy className="h-4 w-4 text-cyan-400" />
+                        TikTok 캡션 · 해시태그
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={handleCopyCaption}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                      >
+                        {captionCopied ? "복사됨" : "전체 복사"}
+                      </button>
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-300">
+                      {tiktokPackage.caption}
+                    </p>
+                  </section>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                    <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+                      <Music2 className="h-4 w-4 text-amber-400" />
+                      추천 음원 검색어
+                    </h4>
+                    <p className="text-sm leading-relaxed text-slate-300">
+                      {tiktokPackage.musicGuidance}
+                    </p>
+                    <p className="mt-3 text-xs text-slate-500">
+                      특정 곡이나 실시간 인기 순위를 임의로 추천하지 않습니다. TikTok 앱에서 사용 권한과 최신 트렌드를 확인하세요.
+                    </p>
+                  </section>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5 lg:col-span-2">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-white">
+                        <FileText className="h-4 w-4 text-emerald-400" />
+                        영상 길이에 맞춘 SRT 자막
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={handleDownloadSubtitles}
+                        disabled={!tiktokPackage.subtitles}
+                        className="rounded-lg border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50"
+                      >
+                        SRT 다운로드
+                      </button>
+                    </div>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-black/30 p-4 text-xs leading-relaxed text-slate-400">
+                      {tiktokPackage.subtitles || "대본을 입력하면 SRT 자막이 생성됩니다."}
+                    </pre>
+                  </section>
+                </div>
+              )}
             </div>
           </div>
         )}
