@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB } from "@/lib/db";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -10,7 +11,7 @@ async function requireAdmin() {
   return user;
 }
 
-export async function GET() {
+async function GETHandler() {
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
@@ -74,3 +75,7 @@ export async function GET() {
   });
 }
 
+
+
+
+export const GET = withPersistedDb(GETHandler);

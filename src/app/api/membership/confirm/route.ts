@@ -5,8 +5,9 @@ import {
   BANK_TRANSFER_DISABLED_MESSAGE,
   isManualBankTransferEnabled,
 } from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!isManualBankTransferEnabled(DB.getConfig())) {
     return NextResponse.json(
       { error: BANK_TRANSFER_DISABLED_MESSAGE },
@@ -55,3 +56,7 @@ export async function POST(req: NextRequest) {
     transfer,
   });
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

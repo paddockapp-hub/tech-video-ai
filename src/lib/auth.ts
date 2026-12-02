@@ -3,12 +3,13 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
-import { DB, isServerlessEnvironment, User } from "./db";
+import { DB, User } from "./db";
+import { hasDurableStorage } from "./feature-flags";
 
 const DEVELOPMENT_JWT_SECRET = randomBytes(32).toString("base64url");
 
 export function isAuthConfigurationReady(): boolean {
-  if (isServerlessEnvironment) return false;
+  if (!hasDurableStorage()) return false;
   if (process.env.NODE_ENV !== "production") return true;
   return Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32);
 }
@@ -187,7 +188,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
  * 현재 로그인 사용자 검증 (세션 토큰 + DB 실시간 상태 교차 검증)
  */
 export async function getCurrentUser(): Promise<User | null> {
-  if (isServerlessEnvironment) return null;
+  if (!hasDurableStorage()) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get(TOKEN_COOKIE)?.value;
   if (!token) return null;

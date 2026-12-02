@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
 import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -28,7 +29,7 @@ async function checkTossDeposit(depositCode: string): Promise<{ found: boolean; 
   return { found: false };
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!arePaymentsEnabled()) {
     return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
   }
@@ -86,3 +87,7 @@ export async function POST(req: NextRequest) {
     message: "입금이 확인되지 않았습니다. 잠시 후 다시 시도해주세요."
   }, { status: 400 });
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

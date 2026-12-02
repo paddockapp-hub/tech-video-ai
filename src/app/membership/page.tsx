@@ -271,6 +271,7 @@ export default function MembershipPage() {
         {!billingAvailable && (
           <div className="mb-10 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-center text-sm text-amber-200">
             멤버십은 출시 준비 중입니다. 현재 결제를 받지 않으며 계좌 정보도 제공하지 않습니다.
+            운영 계좌와 영구 저장소 연동을 완료하면 리셀러용 계좌이체 신청과 관리자 입금 승인이 열립니다.
             아래 가격은 예정 가격이며 구매 신청 및 결제 승인은 비활성화되어 있습니다.
           </div>
         )}

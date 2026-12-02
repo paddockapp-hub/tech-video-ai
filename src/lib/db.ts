@@ -5,6 +5,11 @@ import {
   computeMembershipExpiry,
   periodDaysForCycle,
 } from "./billing";
+import {
+  isPersistentDatabaseConfigured,
+  readDocument,
+  writeDocument,
+} from "./db-persistence";
 
 export type Role = "user" | "admin";
 export type MembershipTier = "free" | "basic" | "standard" | "premium";
@@ -316,6 +321,12 @@ function cleanOldBackups(filename: string, keepDays: number = 7): void {
 // 안전한 원자적 JSON 입출력
 // ---------------------------------------------------------------------------
 function readJson<T>(filename: string, fallback: T): T {
+  if (isPersistentDatabaseConfigured()) {
+    const cached = readDocument<T>(filename);
+    if (cached !== undefined) return cached;
+    writeDocument(filename, fallback);
+    return fallback;
+  }
   ensureDbDir();
   const filePath = path.join(DB_DIR, filename);
   if (!fs.existsSync(filePath)) {
@@ -333,6 +344,10 @@ function readJson<T>(filename: string, fallback: T): T {
 }
 
 function writeAtomicJson<T>(filename: string, data: T): void {
+  if (isPersistentDatabaseConfigured()) {
+    writeDocument(filename, data);
+    return;
+  }
   ensureDbDir();
   const filePath = path.join(DB_DIR, filename);
   const tempPath = path.join(DB_DIR, `${filename}.${Date.now()}.${Math.random().toString(36).substring(2, 6)}.tmp`);
@@ -363,6 +378,28 @@ function writeAtomicJson<T>(filename: string, data: T): void {
 // ---------------------------------------------------------------------------
 // 통합 DB 리포지토리 및 다중 파일 원자적 트랜잭션
 // ---------------------------------------------------------------------------
+export interface BankConfigView {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferNotice: string;
+}
+
+function envOr(value: string | undefined, fallback: string): string {
+  return value?.trim() || fallback.trim();
+}
+
+// 운영 계좌는 저장소가 아니라 배포 환경 변수로만 주입한다.
+export function withEnvBankOverrides<T extends BankConfigView>(config: T): T {
+  return {
+    ...config,
+    bankName: envOr(process.env.BANK_NAME, config.bankName),
+    accountNumber: envOr(process.env.BANK_ACCOUNT_NUMBER, config.accountNumber),
+    accountHolder: envOr(process.env.BANK_ACCOUNT_HOLDER, config.accountHolder),
+    transferNotice: envOr(process.env.BANK_TRANSFER_NOTICE, config.transferNotice),
+  };
+}
+
 export const DB = {
   getUsers: (): User[] => readJson<User[]>("users.json", []),
   setUsers: (users: User[]): void => writeAtomicJson("users.json", users),
@@ -373,49 +410,51 @@ export const DB = {
     writeAtomicJson("transfers.json", transfers),
 
   getConfig: (): SystemConfig =>
-    readJson<SystemConfig>("config.json", {
-      bankName: "",
-      accountNumber: "",
-      accountHolder: "",
-      transferNotice: "입금 계좌는 운영자가 확인 후 안내합니다.",
-      allowAutoBankTransfer: false,
-      tierLimits: {
-        free: 3,
-        basic: 30,
-        standard: 100,
-        premium: 150,
-      },
-      tierPricesKRW: {
-        free: 0,
-        basic: 29000,
-        standard: 44900,
-        premium: 79000,
-      },
-      creditPackages: [
-        {
-          id: "pkg_10_3500",
-          name: "10회 패키지",
-          credits: 10,
-          priceKRW: 3500,
-          discountPercent: 0,
+    withEnvBankOverrides(
+      readJson<SystemConfig>("config.json", {
+        bankName: "",
+        accountNumber: "",
+        accountHolder: "",
+        transferNotice: "입금 계좌는 운영자가 확인 후 안내합니다.",
+        allowAutoBankTransfer: false,
+        tierLimits: {
+          free: 3,
+          basic: 30,
+          standard: 100,
+          premium: 150,
         },
-        {
-          id: "pkg_30_10000",
-          name: "30회 패키지",
-          credits: 30,
-          priceKRW: 10000,
-          discountPercent: 5,
+        tierPricesKRW: {
+          free: 0,
+          basic: 29000,
+          standard: 44900,
+          premium: 79000,
         },
-        {
-          id: "pkg_100_30000",
-          name: "100회 패키지",
-          credits: 100,
-          priceKRW: 30000,
-          discountPercent: 14,
-        },
-      ],
-      updatedAt: new Date().toISOString(),
-    }),
+        creditPackages: [
+          {
+            id: "pkg_10_3500",
+            name: "10회 패키지",
+            credits: 10,
+            priceKRW: 3500,
+            discountPercent: 0,
+          },
+          {
+            id: "pkg_30_10000",
+            name: "30회 패키지",
+            credits: 30,
+            priceKRW: 10000,
+            discountPercent: 5,
+          },
+          {
+            id: "pkg_100_30000",
+            name: "100회 패키지",
+            credits: 100,
+            priceKRW: 30000,
+            discountPercent: 14,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      })
+    ),
   setConfig: (config: SystemConfig): void => writeAtomicJson("config.json", config),
 
   getLogs: (): AdminLog[] => readJson<AdminLog[]>("admin_logs.json", []),

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
 import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 /**
  * 토스 입금 확인 웹훅 연동
@@ -35,7 +36,7 @@ async function checkTossDeposit(accountNumber: string, amount: number, depositCo
  * 토스 입금 자동 폴링 (주기적 실행)
  * CRON job이나 Vercel Cron으로 실행되어야 함
  */
-export async function GET() {
+async function GETHandler() {
   if (!arePaymentsEnabled()) {
     return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
   }
@@ -87,7 +88,7 @@ export async function GET() {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!arePaymentsEnabled()) {
     return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
   }
@@ -125,3 +126,9 @@ export async function POST(req: NextRequest) {
   
   return NextResponse.json({ success: false, message: "입금 확인 실패" }, { status: 400 });
 }
+
+
+
+export const GET = withPersistedDb(GETHandler);
+
+export const POST = withPersistedDb(POSTHandler);

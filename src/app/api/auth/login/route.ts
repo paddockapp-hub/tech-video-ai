@@ -13,8 +13,9 @@ import {
   resetLoginAttempts,
   isAuthConfigurationReady,
 } from "@/lib/auth";
+import { withPersistedDb } from "@/lib/db-persistence";
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!isAuthConfigurationReady()) {
     return NextResponse.json(
       { error: "계정 기능은 영구 저장소와 보안 설정을 구성한 뒤 사용할 수 있습니다." },
@@ -110,3 +111,7 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

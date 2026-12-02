@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DB, User } from "@/lib/db";
 import { hashPassword, createSessionToken, setSessionCookie, seedInitialAdmin, checkLoginRateLimit, recordFailedLogin, extractClientIP, isAuthConfigurationReady } from "@/lib/auth";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!isAuthConfigurationReady()) {
     return NextResponse.json(
       { error: "계정 기능은 영구 저장소와 보안 설정을 구성한 뒤 사용할 수 있습니다." },
@@ -124,3 +125,7 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);
