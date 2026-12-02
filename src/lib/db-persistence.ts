@@ -8,6 +8,7 @@ export const DB_DOCUMENTS = [
   "admin_logs.json",
   "video_logs.json",
   "credit_purchases.json",
+  "credit_transactions.json",
   "openai_integrations.json",
 ] as const;
 

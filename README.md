@@ -44,7 +44,7 @@ GitHub 저장소를 v0로 가져오는 클릭 순서, 기준 브랜치, 복사�
 | `BANK_NAME` / `BANK_ACCOUNT_NUMBER` / `BANK_ACCOUNT_HOLDER` | `config.json`보다 우선하는 실제 입금 계좌 정보 |
 | `BANK_TRANSFER_NOTICE` | 입금 자·입금 코드 안내 문구 |
 | `BANK_TRANSFER_ENABLED=true` | 수동 계좌이체 신청/관리자 승인 열림 (실계좌·영구 저장소 조건과 AND) |
-| `DATABASE_URL` | Neon Postgres 연결 문자열. 설정 시 `users/transfers/config/admin_logs/video_logs/credit_purchases/openai_integrations` JSON 문서가 `shorts_db_documents` 테이블로 이관되어 Vercel에서도 유지됩니다. |
+| `DATABASE_URL` | Neon Postgres 연결 문자열. 설정 시 `users/transfers/config/admin_logs/video_logs/credit_purchases/credit_transactions/openai_integrations` JSON 문서가 `shorts_db_documents` 테이블로 이관되어 Vercel에서도 유지됩니다. |
 
 `DATABASE_URL` 없이 Vercel에 배포하면 `/tmp` JSON은 인스턴스마다 사라지므로 회원가입·로그인·계좌이체가 의도적으로 차단됩니다. 구매 전 운영자가 실제 계좌와 수동 입금 확인 절차를 검증해야 합니다. Vercel Git 연동이 배포를 담당합니다.
 

@@ -504,6 +504,11 @@ export const DB = {
     return entry;
   },
 
+  getCreditTransactions: (): unknown[] =>
+    readJson<unknown[]>("credit_transactions.json", []),
+  setCreditTransactions: (transactions: unknown[]): void =>
+    writeAtomicJson("credit_transactions.json", transactions.slice(0, 5000)),
+
   getOpenAIIntegrations: (): OpenAIIntegration[] =>
     readJson<OpenAIIntegration[]>("openai_integrations.json", []),
   setOpenAIIntegrations: (integrations: OpenAIIntegration[]): void =>
@@ -631,34 +636,9 @@ export const DB = {
         transfers[tIdx] = transfer;
         users[uIdx] = user;
 
-        // 원자적 동시 저장: 임시 디렉토리에 쓴 후 한 번에 rename
-        const tempTxDir = path.join(DB_DIR, `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-        fs.mkdirSync(tempTxDir, { recursive: true });
-
-        try {
-          // 임시 디렉토리에 두 파일 쓰기
-          const tempUsersPath = path.join(tempTxDir, "users.json");
-          const tempTransfersPath = path.join(tempTxDir, "transfers.json");
-
-          fs.writeFileSync(tempUsersPath, JSON.stringify(users, null, 2), "utf-8");
-          fs.writeFileSync(tempTransfersPath, JSON.stringify(transfers, null, 2), "utf-8");
-
-          // 원자적 파일 교체 (rename은 대부분의 OS에서 원자적)
-          const usersPath = path.join(DB_DIR, "users.json");
-          const transfersPath = path.join(DB_DIR, "transfers.json");
-
-          fs.renameSync(tempUsersPath, usersPath);
-          fs.renameSync(tempTransfersPath, transfersPath);
-
-          // 임시 디렉토리 정리
-          fs.rmSync(tempTxDir, { recursive: true, force: true });
-        } catch (writeErr: any) {
-          // 쓰기 실패 시 임시 디렉토리 정리
-          try {
-            fs.rmSync(tempTxDir, { recursive: true, force: true });
-          } catch {}
-          throw writeErr;
-        }
+        // 두 문서를 같은 요청에 반영한다 (Neon 모드에서는 flush 시점까지 메모리 스냅샷).
+        writeAtomicJson("users.json", users);
+        writeAtomicJson("transfers.json", transfers);
 
         return { success: true, transfer, user };
       } catch (err: any) {
