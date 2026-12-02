@@ -9,6 +9,7 @@ export interface BrowserVideoOptions {
   title: string;
   script: string;
   category: "education" | "engineering";
+  subcategoryId?: string;
   durationSec: number;
   onProgress?: (progress: number) => void;
 }
@@ -103,6 +104,338 @@ const CUBE_EDGES = [
   [4, 5], [5, 6], [6, 7], [7, 4],
   [0, 4], [1, 5], [2, 6], [3, 7],
 ];
+
+function drawTopicDiagram(
+  ctx: CanvasRenderingContext2D,
+  kind: SceneKind,
+  primaryColor: string,
+  secondaryColor: string,
+  elapsed: number,
+  topic: string
+) {
+  const centerY = HEIGHT * 0.44;
+  const pulse = 1 + Math.sin(elapsed * 2) * 0.025;
+  const normalizedTopic = topic.toLowerCase();
+  ctx.save();
+  ctx.translate(WIDTH / 2, centerY);
+  ctx.scale(pulse, pulse);
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = primaryColor;
+  ctx.fillStyle = primaryColor;
+  ctx.shadowBlur = 20;
+  ctx.shadowColor = primaryColor;
+
+  const line = (x1: number, y1: number, x2: number, y2: number, color = primaryColor) => {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  };
+  const dot = (x: number, y: number, radius: number, color = primaryColor) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  if (kind === "mechanical") {
+    const gear = (x: number, y: number, radius: number, teeth: number, phase: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(phase);
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 4; i++) {
+        const angle = (i / (teeth * 4)) * Math.PI * 2;
+        const r = radius * ([0, 1].includes(i % 4) ? 1 : 0.84);
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const angle = (i / 4) * Math.PI * 2;
+        line(Math.cos(angle) * radius * 0.28, Math.sin(angle) * radius * 0.28,
+          Math.cos(angle) * radius * 0.72, Math.sin(angle) * radius * 0.72, secondaryColor);
+      }
+      ctx.restore();
+    };
+    if (/디퍼렌셜|차동/.test(normalizedTopic)) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 108, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 82, 0, Math.PI * 2);
+      ctx.strokeStyle = secondaryColor;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      line(-225, 0, -40, 0);
+      line(40, 0, 225, 0);
+      line(0, 88, 0, 150, secondaryColor);
+      gear(-48, 0, 35, 8, elapsed);
+      gear(48, 0, 35, 8, -elapsed);
+      gear(0, -44, 22, 7, elapsed * 1.4);
+      gear(0, 44, 22, 7, -elapsed * 1.4);
+      dot(-225, 0, 8, secondaryColor);
+      dot(225, 0, 8, secondaryColor);
+    } else if (/터보|과급/.test(normalizedTopic)) {
+      [-105, 95].forEach((x, index) => {
+        ctx.beginPath();
+        ctx.arc(x, 0, 67, 0, Math.PI * 2);
+        ctx.strokeStyle = index ? secondaryColor : primaryColor;
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const angle = (i / 8) * Math.PI * 2 + elapsed * (index ? -0.5 : 0.5);
+          line(x, 0, x + Math.cos(angle) * 58, Math.sin(angle) * 58,
+            index ? secondaryColor : primaryColor);
+        }
+      });
+      line(-215, 0, -175, 0, secondaryColor);
+      line(-35, 0, 25, 0);
+      line(175, 0, 215, 0, secondaryColor);
+      dot(-215, 0, 7, secondaryColor);
+      dot(215, 0, 7, secondaryColor);
+    } else if (/4행정|실린더|엔진/.test(normalizedTopic)) {
+      ctx.strokeRect(-80, -118, 160, 155);
+      const pistonY = -8 + Math.sin(elapsed * 5) * 32;
+      line(-68, pistonY, 68, pistonY);
+      line(0, pistonY, 58, 85, secondaryColor);
+      ctx.beginPath();
+      ctx.arc(58, 85, 39, 0, Math.PI * 2);
+      ctx.stroke();
+      line(-44, -118, -44, -152, secondaryColor);
+      line(44, -118, 44, -152, secondaryColor);
+      line(-180, 118, 180, 118);
+    } else if (/전기차|감속기|인버터/.test(normalizedTopic)) {
+      ctx.strokeRect(-125, -70, 90, 140);
+      ctx.strokeStyle = secondaryColor;
+      for (let i = 0; i < 4; i++) {
+        line(-110, -48 + i * 31, -45, -48 + i * 31, secondaryColor);
+      }
+      ctx.beginPath();
+      ctx.arc(65, 0, 76, 0, Math.PI * 2);
+      ctx.strokeStyle = primaryColor;
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + elapsed * 0.6;
+        line(65, 0, 65 + Math.cos(angle) * 65, Math.sin(angle) * 65, secondaryColor);
+      }
+      line(-35, 0, -11, 0);
+      line(141, 0, 190, 0, secondaryColor);
+      line(-185, 0, -125, 0, secondaryColor);
+      dot(-185, 0, 7, secondaryColor);
+      dot(190, 0, 7, secondaryColor);
+    } else if (/dct|듀얼.?클러치|변속기/.test(normalizedTopic)) {
+      [-52, 52].forEach((x, index) => {
+        ctx.beginPath();
+        ctx.arc(x, 0, 65, 0, Math.PI * 2);
+        ctx.strokeStyle = index ? secondaryColor : primaryColor;
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          const y = -42 + i * 21;
+          line(x - 25, y, x + 25, y, index ? secondaryColor : primaryColor);
+        }
+      });
+      line(-205, 0, -118, 0, secondaryColor);
+      line(118, 0, 205, 0, secondaryColor);
+      line(0, 75, 0, 132);
+    } else {
+      gear(-92, -15, 75, 12, elapsed);
+      gear(95, 10, 58, 10, -elapsed * 1.25);
+      line(-205, 112, 205, 112, secondaryColor);
+      dot(-205, 112, 8, secondaryColor);
+      dot(205, 112, 8, secondaryColor);
+    }
+  } else if (kind === "aerospace") {
+    if (/터보팬|제트.?엔진|압축기/.test(normalizedTopic)) {
+      [-155, -80, 5, 95, 175].forEach((x, index) => {
+        ctx.beginPath();
+        ctx.ellipse(x, 0, index === 2 ? 31 : 42, 87, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = index % 2 ? secondaryColor : primaryColor;
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          const y = -60 + i * 30;
+          line(x - 22, y, x + 22, y + 13, index % 2 ? secondaryColor : primaryColor);
+        }
+      });
+      line(-230, 0, 220, 0, secondaryColor);
+      line(200, -14, 220, 0, secondaryColor);
+      line(200, 14, 220, 0, secondaryColor);
+    } else if (/로켓|노즐|추력|r c s|자세제어/.test(normalizedTopic)) {
+      ctx.beginPath();
+      ctx.moveTo(-48, -130);
+      ctx.lineTo(-48, -48);
+      ctx.lineTo(-92, 22);
+      ctx.lineTo(-40, 38);
+      ctx.lineTo(-25, 94);
+      ctx.lineTo(25, 94);
+      ctx.lineTo(40, 38);
+      ctx.lineTo(92, 22);
+      ctx.lineTo(48, -48);
+      ctx.lineTo(48, -130);
+      ctx.closePath();
+      ctx.stroke();
+      line(-18, 98, -27, 150, secondaryColor);
+      line(18, 98, 27, 150, secondaryColor);
+      line(0, 92, 0, 167, secondaryColor);
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const y = -115 + i * 72;
+        ctx.beginPath();
+        ctx.moveTo(-225, y);
+        ctx.bezierCurveTo(-115, y - 25, -50, y - 25, 30, y);
+        ctx.bezierCurveTo(100, y + 22, 160, y + 22, 225, y);
+        ctx.strokeStyle = i % 2 ? secondaryColor : primaryColor;
+        ctx.globalAlpha = 0.55;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.beginPath();
+      ctx.moveTo(-205, 5);
+      ctx.quadraticCurveTo(-20, -88, 210, -8);
+      ctx.quadraticCurveTo(50, 42, -205, 5);
+      ctx.strokeStyle = primaryColor;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      line(0, 55, 0, -55, secondaryColor);
+      line(-12, -38, 0, -56, secondaryColor);
+      line(12, -38, 0, -56, secondaryColor);
+    }
+  } else if (kind === "chip") {
+    ctx.strokeRect(-92, -88, 184, 176);
+    ctx.strokeStyle = secondaryColor;
+    for (let i = 0; i < 7; i++) {
+      const offset = -70 + i * 23;
+      line(offset, -120, offset, -88, secondaryColor);
+      line(offset, 88, offset, 120, secondaryColor);
+      line(-125, offset, -92, offset, secondaryColor);
+      line(92, offset, 125, offset, secondaryColor);
+    }
+    ctx.strokeStyle = primaryColor;
+    ctx.strokeRect(-45, -42, 90, 84);
+    dot(0, 0, 12, secondaryColor);
+  } else if (kind === "robot") {
+    const joints = [[-175, 92], [-70, 30], [45, -45], [155, -105]];
+    for (let i = 0; i < joints.length - 1; i++) {
+      const [x1, y1] = joints[i];
+      const [x2, y2] = joints[i + 1];
+      line(x1, y1, x2, y2, i % 2 ? secondaryColor : primaryColor);
+    }
+    for (const [x, y] of joints) {
+      ctx.beginPath();
+      ctx.arc(x, y, 18, 0, Math.PI * 2);
+      ctx.strokeStyle = primaryColor;
+      ctx.stroke();
+      dot(x, y, 6, secondaryColor);
+    }
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.arc(180, -125, 38, 0, Math.PI * 2);
+    ctx.strokeStyle = secondaryColor;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    line(-205, 120, -145, 120);
+  } else if (kind === "rocket") {
+    ctx.save();
+    ctx.rotate(-0.2);
+    ctx.beginPath();
+    ctx.moveTo(0, -145);
+    ctx.quadraticCurveTo(60, -80, 52, 70);
+    ctx.lineTo(-52, 70);
+    ctx.quadraticCurveTo(-60, -80, 0, -145);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -30, 20, 0, Math.PI * 2);
+    ctx.strokeStyle = secondaryColor;
+    ctx.stroke();
+    line(-52, 42, -90, 100, secondaryColor);
+    line(52, 42, 90, 100, secondaryColor);
+    ctx.beginPath();
+    ctx.moveTo(-35, 75);
+    ctx.quadraticCurveTo(-25, 155, 0, 175);
+    ctx.quadraticCurveTo(25, 155, 35, 75);
+    ctx.strokeStyle = secondaryColor;
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === "energy") {
+    ctx.strokeRect(-70, -100, 140, 200);
+    ctx.strokeRect(-30, -120, 60, 20);
+    ctx.beginPath();
+    ctx.moveTo(18, -65);
+    ctx.lineTo(-22, 5);
+    ctx.lineTo(12, 5);
+    ctx.lineTo(-18, 65);
+    ctx.strokeStyle = secondaryColor;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const y = -70 + i * 48;
+      dot(-115 - (i % 2) * 20, y, 7, secondaryColor);
+      dot(115 + (i % 2) * 20, -y, 7, secondaryColor);
+    }
+  } else if (kind === "math" || kind === "economics") {
+    line(-205, 105, 205, 105, secondaryColor);
+    line(-165, 135, -165, -130, secondaryColor);
+    ctx.beginPath();
+    if (kind === "math") {
+      ctx.moveTo(-145, 82);
+      ctx.bezierCurveTo(-75, -20, -35, -110, 20, -42);
+      ctx.bezierCurveTo(75, 30, 115, 82, 175, -88);
+    } else {
+      ctx.moveTo(-145, -85);
+      ctx.lineTo(160, 80);
+      ctx.moveTo(-145, 80);
+      ctx.lineTo(160, -85);
+    }
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    dot(35, kind === "math" ? -25 : 0, 9, secondaryColor);
+  } else if (kind === "chemistry") {
+    const atoms = [[-125, 0, 35], [-45, -85, 24], [55, -78, 28], [130, 12, 36], [45, 93, 25], [-55, 88, 22]];
+    const bonds = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 4]];
+    for (const [a, b] of bonds) line(atoms[a][0], atoms[a][1], atoms[b][0], atoms[b][1], secondaryColor);
+    atoms.forEach(([x, y, radius], index) => {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = index % 2 ? secondaryColor : primaryColor;
+      ctx.stroke();
+    });
+  } else if (kind === "education") {
+    ctx.strokeRect(-145, -118, 290, 236);
+    ctx.strokeStyle = secondaryColor;
+    for (let i = 0; i < 5; i++) {
+      const y = -76 + i * 38;
+      ctx.globalAlpha = i === 2 ? 1 : 0.55;
+      line(-105, y, 116 - (i % 2) * 24, y, i === 2 ? primaryColor : secondaryColor);
+      if (i === 2) {
+        ctx.beginPath();
+        ctx.arc(-120, y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    const nodes = [[-160, -65], [-45, -65], [70, -65], [160, 35], [45, 85], [-70, 85]];
+    nodes.slice(0, 5).forEach(([x, y], i) => {
+      if (i < nodes.length - 1) line(x, y, nodes[i + 1][0], nodes[i + 1][1], secondaryColor);
+    });
+    nodes.forEach(([x, y], i) => {
+      ctx.strokeStyle = i % 2 ? secondaryColor : primaryColor;
+      ctx.strokeRect(x - 25, y - 20, 50, 40);
+    });
+  }
+  ctx.restore();
+}
 
 // 자막 줄바꿈
 function wrapText(
@@ -219,7 +552,16 @@ function draw3DScene(
   ctx.shadowBlur = 18;
   ctx.shadowColor = primaryColor;
 
-  if (isEng) {
+  if (currentSceneKind && currentSceneKind !== "generic") {
+    drawTopicDiagram(
+      ctx,
+      currentSceneKind,
+      primaryColor,
+      secondaryColor,
+      elapsed,
+      `${title} ${segments.join(" ")}`
+    );
+  } else if (isEng) {
     // -------------------------------------------------------------------------
     // [공학] 3D 인터로킹 큐브 & 메커니즘 코어 (High-Tech 3D Core)
     // -------------------------------------------------------------------------
@@ -358,7 +700,7 @@ function draw3DScene(
   }
   ctx.restore();
 
-  // 5. 상단 헤더 & 카테고리 3D 배지
+  // 5. 상단 헤더 & 분야 배지
   ctx.save();
   // 카테고리 태그 캡슐
   const badgeWidth = 240;
@@ -379,7 +721,23 @@ function draw3DScene(
   ctx.fillStyle = primaryColor;
   ctx.font = "800 16px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(isEng ? "⚡ 3D ENGINEERING MECHANISM" : "🔬 3D SCIENCE & EDUCATION", WIDTH / 2, badgeY + 28);
+  const sceneLabels: Record<SceneKind, string> = {
+    chip: "SEMICONDUCTOR",
+    network: "NETWORK FLOW",
+    robot: "ROBOTICS & CONTROL",
+    rocket: "ROCKET PROPULSION",
+    code: "COMPUTER SCIENCE",
+    energy: "ENERGY SYSTEM",
+    mechanical: "MECHANICAL SYSTEM",
+    aerospace: "AEROSPACE ENGINE",
+    math: "MATHEMATICS",
+    physics: "PHYSICS",
+    chemistry: "CHEMISTRY",
+    economics: "ECONOMICS",
+    education: "STUDY CONCEPT",
+    generic: isEng ? "ENGINEERING EXPLAINED" : "SCIENCE & EDUCATION",
+  };
+  ctx.fillText(`⚡ ${sceneLabels[currentSceneKind ?? "generic"]}`, WIDTH / 2, badgeY + 28);
 
   // 상단 영상 제목 (임팩트 헤드라인)
   ctx.fillStyle = "#ffffff";
@@ -523,6 +881,7 @@ export async function renderBrowserVideo({
   title,
   script,
   category,
+  subcategoryId,
   durationSec,
   onProgress,
 }: BrowserVideoOptions): Promise<Blob> {
@@ -648,10 +1007,18 @@ export async function renderBrowserVideo({
         let currentSceneKind: SceneKind = "generic";
         if (timeline.length > 0) {
           const cur = timeline.find((s) => elapsed >= s.start && elapsed < s.end);
-          currentSceneKind = pickScene(cur?.text ?? "");
+          currentSceneKind = pickScene(
+            `${title} ${cur?.text ?? ""}`,
+            category,
+            subcategoryId
+          );
         } else {
           const segIdx = Math.min(segments.length - 1, Math.floor((elapsed / duration) * segments.length));
-          currentSceneKind = pickScene(segments[segIdx] ?? "");
+          currentSceneKind = pickScene(
+            `${title} ${segments[segIdx] ?? ""}`,
+            category,
+            subcategoryId
+          );
         }
 
         // 씬 전환 추적

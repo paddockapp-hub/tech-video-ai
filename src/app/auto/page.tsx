@@ -45,7 +45,7 @@ export default function AutoPage() {
   const [user, setUser] = useState<any>(null);
   const [selectedCategory, setSelectedCategory] = useState<"education" | "engineering">("engineering");
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>("mechanical-automotive");
-  const [title, setTitle] = useState("비행기 날개의 원리와 양력 발생");
+  const [title, setTitle] = useState("디퍼렌셜 기어 작동 원리");
   const [script, setScript] = useState("");
   const [status, setStatus] = useState<PipelineStatus>("idle");
   const [progress, setProgress] = useState("");
@@ -165,6 +165,7 @@ export default function AutoPage() {
         script: script.trim(),
         title: title.trim(),
         category: selectedCategory,
+        subcategoryId: selectedSubcategory,
         durationSec,
         onProgress: (progress) => {
           setProgress(`브라우저에서 영상 인코딩 중... ${Math.round(progress * 100)}%`);
@@ -176,9 +177,9 @@ export default function AutoPage() {
         video,
         durationSec,
         format: blob.type || "video/webm",
-        provenance: "3D 실시간 그래픽 & 오디오 렌더링",
+        provenance: "주제 맞춤 Canvas 도식 & 오디오 렌더링",
         qualityPassed: blob.size > 0,
-        qualityReport: `3D 세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
+        qualityReport: `세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
       });
       setStatus("success");
       setProgress("완료되었습니다!");
@@ -220,10 +221,10 @@ export default function AutoPage() {
         <div className="mb-8">
           <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-1 text-xs font-semibold text-cyan-300">
             <Zap className="h-3.5 w-3.5 text-cyan-400" />
-            3D 고품질 쇼츠 렌더링 엔진
+            주제 맞춤 Canvas 쇼츠 렌더링
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            3D 과학 & 공학 메커니즘 숏츠 제작기
+            교육·공학 설명형 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
             브라우저에서 9:16 WebM 영상을 만들고, TikTok 게시용 캡션·해시태그와 자막 파일까지 준비합니다.
@@ -467,9 +468,9 @@ export default function AutoPage() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5 space-y-2">
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
-                  <p className="text-xs text-slate-300">· 포맷: 3D {result.format} · 720×1280 (9:16 세로형)</p>
+                  <p className="text-xs text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
                   <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 신디사이저 사운드트랙 포함</p>
-                  <p className="text-xs text-slate-300">· 비주얼: 3D 입체 지오메트리 & 네온 파티클</p>
+                  <p className="text-xs text-slate-300">· 비주얼: 주제별 Canvas 도식 & 네온 파티클</p>
                   <p className="text-xs text-slate-300">· 자막: 바이럴 임팩트 하이라이트 텍스트</p>
                 </div>
 
