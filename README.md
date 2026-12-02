@@ -48,7 +48,9 @@ GitHub 저장소를 v0로 가져오는 클릭 순서, 기준 브랜치, 복사�
 
 `DATABASE_URL` 없이 Vercel에 배포하면 `/tmp` JSON은 인스턴스마다 사라지므로 회원가입·로그인·계좌이체가 의도적으로 차단됩니다. 구매 전 운영자가 실제 계좌와 수동 입금 확인 절차를 검증해야 합니다. Vercel Git 연동이 배포를 담당합니다.
 
-**Vercel 공개 출시 전 필수 작업:** `DATABASE_URL`(Neon)과 `JWT_SECRET`(32자 이상), `ADMIN_INITIAL_EMAIL`, `ADMIN_INITIAL_PASSWORD`(16자 이상), `BANK_*`를 Vercel 환경 변수에 설정하고, `npm run verify`로 게이트·캡션·렌더 검증을 통과시켜야 합니다. 테이블은 최초 요청 시 자동 생성됩니다. 현재 계좌이체 신청/승인은 영구 저장소가 확인되지 않는 Vercel/serverless에서 의도적으로 비활성화됩니다. 관리자 계정은 설정된 환경 변수로 최초 한 번만 생성되며, 이후 요청마다 비밀번호를 덮어쓰지 않습니다. MP4/TTS가 필요한 경우 별도 렌더 워커와 영구 아티팩트 저장소도 구성해야 합니다. 브라우저 로컬 WebM 제작은 이 외부 연동 없이 제공됩니다.
+**Vercel 공개 출시 전 필수 작업:** `DATABASE_URL`(Neon)과 `JWT_SECRET`(32자 이상), `ADMIN_INITIAL_EMAIL`, `ADMIN_INITIAL_PASSWORD`(16자 이상), `BANK_*`를 Vercel 환경 변수에 설정하고, `npm run verify`로 게이트·캡션·렌더 검증을 통과시켜야 합니다. 테이블은 최초 요청 시 자동 생성됩니다. 관리자 계정은 설정된 환경 변수로 최초 한 번만 생성되며, 이후 요청마다 비밀번호를 덮어쓰지 않습니다. MP4/TTS가 필요한 경우 별도 렌더 워커와 영구 아티팩트 저장소도 구성해야 합니다. 브라우저 로컬 WebM 제작은 이 외부 연동 없이 제공됩니다.
+
+현재 `tech-video-ai` Vercel 프로젝트에는 Neon 프로젝트의 별도 데이터베이스 `tech_video_ai`와 위 환경 변수가 preview·production 양쪽에 설정되어 있어, PR 브랜치 프리뷰에서 리셀러용 계좌이체 신청과 관리자 입금 승인이 실제로 동작합니다. `main`이 production으로 배포될 때 같은 값이 자동 주입됩니다.
 
 ## 워크플로우
 
