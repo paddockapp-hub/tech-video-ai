@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, CreditPurchase } from "@/lib/db";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -10,7 +12,11 @@ async function requireAdmin() {
   return user;
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
@@ -78,3 +84,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ error: "올바르지 않은 action입니다." }, { status: 400 });
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

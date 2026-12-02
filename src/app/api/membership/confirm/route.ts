@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB } from "@/lib/db";
+import {
+  BANK_TRANSFER_DISABLED_MESSAGE,
+  isManualBankTransferEnabled,
+} from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
+  if (!isManualBankTransferEnabled(DB.getConfig())) {
+    return NextResponse.json(
+      { error: BANK_TRANSFER_DISABLED_MESSAGE },
+      { status: 503 }
+    );
+  }
+
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -44,3 +56,7 @@ export async function POST(req: NextRequest) {
     transfer,
   });
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

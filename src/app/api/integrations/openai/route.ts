@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, OpenAIIntegration } from "@/lib/db";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 async function requireAuth() {
   const user = await getCurrentUser();
@@ -10,7 +11,7 @@ async function requireAuth() {
   return user;
 }
 
-export async function GET() {
+async function GETHandler() {
   const user = await requireAuth();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -27,7 +28,7 @@ export async function GET() {
   return NextResponse.json({ linked: false });
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   const user = await requireAuth();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -123,3 +124,9 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ error: "올바르지 않은 action입니다." }, { status: 400 });
 }
+
+
+
+export const GET = withPersistedDb(GETHandler);
+
+export const POST = withPersistedDb(POSTHandler);

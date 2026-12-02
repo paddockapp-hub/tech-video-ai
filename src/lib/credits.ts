@@ -1,6 +1,4 @@
-import { DB, User, DB_DIR } from "./db";
-import fs from "fs";
-import path from "path";
+import { DB, User } from "./db";
 
 export interface CreditCheckResult {
   allowed: boolean;
@@ -21,23 +19,13 @@ export interface CreditTransaction {
   timestamp: string;
 }
 
-const TX_LOG_FILE = path.join(DB_DIR, "credit_transactions.json");
-
 function getTransactions(): CreditTransaction[] {
-  try {
-    if (!fs.existsSync(TX_LOG_FILE)) return [];
-    const raw = fs.readFileSync(TX_LOG_FILE, "utf-8");
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+  return DB.getCreditTransactions() as CreditTransaction[];
 }
 
 function saveTransaction(tx: CreditTransaction): void {
   try {
-    const list = getTransactions();
-    list.unshift(tx);
-    fs.writeFileSync(TX_LOG_FILE, JSON.stringify(list.slice(0, 5000), null, 2), "utf-8");
+    DB.setCreditTransactions([tx, ...getTransactions()]);
   } catch (err) {
     console.error("[saveTransaction error]", err);
   }

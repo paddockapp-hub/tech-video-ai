@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, BankTransferRequest, MembershipTier } from "@/lib/db";
 import { isBillingCycle, membershipQuoteMap, quoteMembershipPrice } from "@/lib/billing";
+import {
+  BANK_TRANSFER_DISABLED_MESSAGE,
+  isManualBankTransferEnabled,
+} from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 function generateUniqueDepositCode(existingCodes: Set<string>): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 혼동하기 쉬운 I, O, 0, 1 제외
@@ -17,7 +22,7 @@ function generateUniqueDepositCode(existingCodes: Set<string>): string {
   return "SM-" + Date.now().toString(36).toUpperCase().slice(-6);
 }
 
-export async function GET() {
+async function GETHandler() {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -27,24 +32,36 @@ export async function GET() {
   const allTransfers = DB.getTransfers();
   const myTransfers = allTransfers.filter((t) => t.userId === user.id);
 
-  const billingAvailable = true;
+  const billingAvailable = isManualBankTransferEnabled(config);
   return NextResponse.json({
     billingAvailable,
-    bankConfig: {
-      bankName: config.bankName,
-      accountNumber: config.accountNumber,
-      accountHolder: config.accountHolder,
-      transferNotice: config.transferNotice,
-      tierLimits: config.tierLimits,
-      tierPricesKRW: config.tierPricesKRW,
-    },
+    bankConfig: billingAvailable
+      ? {
+          bankName: config.bankName,
+          accountNumber: config.accountNumber,
+          accountHolder: config.accountHolder,
+          transferNotice: config.transferNotice,
+          tierLimits: config.tierLimits,
+          tierPricesKRW: config.tierPricesKRW,
+        }
+      : null,
+    tierLimits: config.tierLimits,
+    tierPricesKRW: config.tierPricesKRW,
     billingQuotes: membershipQuoteMap(config.tierPricesKRW),
     annualDiscountPercent: 20,
     transfers: myTransfers,
   });
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
+  const config = DB.getConfig();
+  if (!isManualBankTransferEnabled(config)) {
+    return NextResponse.json(
+      { error: BANK_TRANSFER_DISABLED_MESSAGE },
+      { status: 503 }
+    );
+  }
+
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
@@ -77,7 +94,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const config = DB.getConfig();
   const quote = quoteMembershipPrice(config.tierPricesKRW[tier as MembershipTier] || 0, cycle);
   const amountKRW = quote.amountKRW;
 
@@ -128,3 +144,9 @@ export async function POST(req: NextRequest) {
     message: "계좌이체 신청이 완료되었습니다. 안내된 계좌로 입금해주세요.",
   });
 }
+
+
+
+export const GET = withPersistedDb(GETHandler);
+
+export const POST = withPersistedDb(POSTHandler);

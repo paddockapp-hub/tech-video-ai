@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { checkUserCredits } from "@/lib/credits";
+import { withPersistedDb } from "@/lib/db-persistence";
 
-export async function GET() {
+async function GETHandler() {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ authenticated: false, user: null });
@@ -18,3 +19,7 @@ export async function GET() {
   });
 }
 
+
+
+
+export const GET = withPersistedDb(GETHandler);

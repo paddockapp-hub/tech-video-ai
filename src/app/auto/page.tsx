@@ -16,11 +16,15 @@ import {
   Layers,
   ChevronRight,
   ShieldCheck,
+  Copy,
+  FileText,
+  Music2,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { CATEGORIES } from "@/lib/categories";
 import { generateScriptTemplate } from "@/lib/script-generator";
 import { renderBrowserVideo } from "@/lib/browser-video";
+import { createTikTokPackage } from "@/lib/video-deliverables";
 
 type PipelineStatus = "idle" | "generating" | "success" | "error";
 
@@ -41,18 +45,22 @@ export default function AutoPage() {
   const [user, setUser] = useState<any>(null);
   const [selectedCategory, setSelectedCategory] = useState<"education" | "engineering">("engineering");
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>("mechanical-automotive");
-  const [title, setTitle] = useState("비행기 날개의 원리와 양력 발생");
+  const [title, setTitle] = useState("디퍼렌셜 기어 작동 원리");
   const [script, setScript] = useState("");
   const [status, setStatus] = useState<PipelineStatus>("idle");
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [captionCopied, setCaptionCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval>>();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const activeCategoryGroup = CATEGORIES.find((c) => c.id === selectedCategory);
   const activeSubcategory = activeCategoryGroup?.items.find((i) => i.id === selectedSubcategory);
+  const tiktokPackage = result
+    ? createTikTokPackage(title, script, result.durationSec, selectedCategory)
+    : null;
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -112,6 +120,30 @@ export default function AutoPage() {
     setScript(res.narrationScript);
   }
 
+  async function handleCopyCaption() {
+    if (!tiktokPackage) return;
+    try {
+      await navigator.clipboard.writeText(tiktokPackage.caption);
+      setCaptionCopied(true);
+      window.setTimeout(() => setCaptionCopied(false), 2000);
+    } catch {
+      setError("캡션 복사에 실패했습니다. 브라우저 권한을 확인하고 다시 시도해주세요.");
+    }
+  }
+
+  function handleDownloadSubtitles() {
+    if (!tiktokPackage?.subtitles) return;
+    const blob = new Blob([tiktokPackage.subtitles], {
+      type: "text/plain;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${title.replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "shorts"}.srt`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   async function handleGenerate() {
     if (!script.trim() || !title.trim()) return;
 
@@ -133,6 +165,7 @@ export default function AutoPage() {
         script: script.trim(),
         title: title.trim(),
         category: selectedCategory,
+        subcategoryId: selectedSubcategory,
         durationSec,
         onProgress: (progress) => {
           setProgress(`브라우저에서 영상 인코딩 중... ${Math.round(progress * 100)}%`);
@@ -144,9 +177,9 @@ export default function AutoPage() {
         video,
         durationSec,
         format: blob.type || "video/webm",
-        provenance: "3D 실시간 그래픽 & 오디오 렌더링",
+        provenance: "주제 맞춤 Canvas 도식 & 오디오 렌더링",
         qualityPassed: blob.size > 0,
-        qualityReport: `3D 세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
+        qualityReport: `세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
       });
       setStatus("success");
       setProgress("완료되었습니다!");
@@ -188,13 +221,13 @@ export default function AutoPage() {
         <div className="mb-8">
           <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-1 text-xs font-semibold text-cyan-300">
             <Zap className="h-3.5 w-3.5 text-cyan-400" />
-            3D 고품질 쇼츠 렌더링 엔진
+            주제 맞춤 Canvas 쇼츠 렌더링
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            3D 과학 & 공학 메커니즘 숏츠 제작기
+            교육·공학 설명형 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            입체 3D 지오메트리, 네온 파티클 필드, 바이럴 하이라이트 자막 및 사운드트랙이 결합된 고퀄리티 9:16 쇼츠 영상을 원클릭으로 제작합니다.
+            브라우저에서 9:16 WebM 영상을 만들고, 리셀러 공략용 TikTok 캡션·해시태그와 자막 파일까지 준비합니다.
           </p>
         </div>
 
@@ -416,7 +449,7 @@ export default function AutoPage() {
               </div>
             </div>
 
-            <div className="grid gap-8 lg:grid-cols-2 items-center">
+            <div className="grid gap-8 lg:grid-cols-2 items-start">
               {/* 세로 비디오 플레이어 */}
               {result.video && (
                 <div className="relative mx-auto w-full max-w-[320px] overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-2xl">
@@ -435,9 +468,9 @@ export default function AutoPage() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5 space-y-2">
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
-                  <p className="text-xs text-slate-300">· 포맷: 3D {result.format} · 720×1280 (9:16 세로형)</p>
+                  <p className="text-xs text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
                   <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 신디사이저 사운드트랙 포함</p>
-                  <p className="text-xs text-slate-300">· 비주얼: 3D 입체 지오메트리 & 네온 파티클</p>
+                  <p className="text-xs text-slate-300">· 비주얼: 주제별 Canvas 도식 & 네온 파티클</p>
                   <p className="text-xs text-slate-300">· 자막: 바이럴 임팩트 하이라이트 텍스트</p>
                 </div>
 
@@ -454,6 +487,62 @@ export default function AutoPage() {
                   )}
                 </div>
               </div>
+
+              {tiktokPackage && (
+                <div className="mt-8 grid gap-4 border-t border-slate-800 pt-8 lg:grid-cols-2">
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-white">
+                        <Copy className="h-4 w-4 text-cyan-400" />
+                        리셀러 공략 캡션 · 해시태그
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={handleCopyCaption}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                      >
+                        {captionCopied ? "복사됨" : "전체 복사"}
+                      </button>
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-300">
+                      {tiktokPackage.caption}
+                    </p>
+                  </section>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                    <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+                      <Music2 className="h-4 w-4 text-amber-400" />
+                      추천 음원 검색어
+                    </h4>
+                    <p className="text-sm leading-relaxed text-slate-300">
+                      {tiktokPackage.musicGuidance}
+                    </p>
+                    <p className="mt-3 text-xs text-slate-500">
+                      특정 곡이나 실시간 인기 순위를 임의로 추천하지 않습니다. TikTok 앱에서 사용 권한과 최신 트렌드를 확인하세요.
+                    </p>
+                  </section>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950 p-5 lg:col-span-2">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-bold text-white">
+                        <FileText className="h-4 w-4 text-emerald-400" />
+                        영상 길이에 맞춘 SRT 자막
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={handleDownloadSubtitles}
+                        disabled={!tiktokPackage.subtitles}
+                        className="rounded-lg border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50"
+                      >
+                        SRT 다운로드
+                      </button>
+                    </div>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-black/30 p-4 text-xs leading-relaxed text-slate-400">
+                      {tiktokPackage.subtitles || "대본을 입력하면 SRT 자막이 생성됩니다."}
+                    </pre>
+                  </section>
+                </div>
+              )}
             </div>
           </div>
         )}

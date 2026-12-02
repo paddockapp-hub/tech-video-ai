@@ -9,6 +9,7 @@ import { checkUserCredits, deductCredit, refundCredit } from "@/lib/credits";
 import { DB } from "@/lib/db";
 import { analyticsCollector } from "@/lib/analytics-collector";
 import { viralModel } from "@/lib/viral-predictor";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 const execAsync = promisify(exec);
 
@@ -18,7 +19,7 @@ const MAX_CONCURRENT_RENDERS = 2;
 
 export const runtime = "nodejs";
 
-export async function POST(request: NextRequest) {
+async function POSTHandler(request: NextRequest) {
   if (process.env.VERCEL === "1") {
     return NextResponse.json(
       {
@@ -241,3 +242,7 @@ export async function POST(request: NextRequest) {
     activeRenders = Math.max(0, activeRenders - 1);
   }
 }
+
+
+
+export const POST = withPersistedDb(POSTHandler);

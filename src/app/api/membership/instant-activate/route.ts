@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { DB } from "@/lib/db";
+import { arePaymentsEnabled, PAYMENT_DISABLED_MESSAGE } from "@/lib/feature-flags";
+import { withPersistedDb } from "@/lib/db-persistence";
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
+  if (!arePaymentsEnabled()) {
+    return NextResponse.json({ error: PAYMENT_DISABLED_MESSAGE }, { status: 503 });
+  }
+
   try {
     const admin = await requireAdmin();
     if (!admin) {
@@ -50,3 +56,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
+
+
+
+export const POST = withPersistedDb(POSTHandler);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { DB, User, MembershipTier } from "@/lib/db";
+import { withPersistedDb } from "@/lib/db-persistence";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -10,7 +11,7 @@ async function requireAdmin() {
   return user;
 }
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ users: filtered });
 }
 
-export async function PATCH(req: NextRequest) {
+async function PATCHHandler(req: NextRequest) {
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
@@ -84,3 +85,9 @@ export async function PATCH(req: NextRequest) {
   return NextResponse.json({ success: true, user: safeUser });
 }
 
+
+
+
+export const GET = withPersistedDb(GETHandler);
+
+export const PATCH = withPersistedDb(PATCHHandler);

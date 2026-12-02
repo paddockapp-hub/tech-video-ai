@@ -5,6 +5,11 @@ import {
   computeMembershipExpiry,
   periodDaysForCycle,
 } from "./billing";
+import {
+  isPersistentDatabaseConfigured,
+  readDocument,
+  writeDocument,
+} from "./db-persistence";
 
 export type Role = "user" | "admin";
 export type MembershipTier = "free" | "basic" | "standard" | "premium";
@@ -122,18 +127,19 @@ export interface OpenAIIntegration {
 }
 
 // Vercel / AWS Lambda 등 서버리스 환경(Read-only root) 지원
-const isServerless = process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+export const isServerlessEnvironment =
+  process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 const SOURCE_DB_DIR = path.join(process.cwd(), "data", "db");
 
-export const DB_DIR = isServerless
+export const DB_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "db")
   : path.join(process.cwd(), "data", "db");
 
-export const LOCK_DIR = isServerless
+export const LOCK_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "locks")
   : path.join(process.cwd(), "data", "locks");
 
-export const BACKUP_DIR = isServerless
+export const BACKUP_DIR = isServerlessEnvironment
   ? path.join("/tmp", "shortsmaking_data", "backups")
   : path.join(process.cwd(), "data", "backups");
 
@@ -149,7 +155,7 @@ function ensureDbDir() {
   }
 
   // 서버리스 환경일 경우 프로젝트에 번들된 초기 시드 JSON 파일들을 /tmp로 초기 복사
-  if (isServerless && fs.existsSync(SOURCE_DB_DIR)) {
+  if (isServerlessEnvironment && fs.existsSync(SOURCE_DB_DIR)) {
     try {
       const files = fs.readdirSync(SOURCE_DB_DIR);
       for (const file of files) {
@@ -315,6 +321,12 @@ function cleanOldBackups(filename: string, keepDays: number = 7): void {
 // 안전한 원자적 JSON 입출력
 // ---------------------------------------------------------------------------
 function readJson<T>(filename: string, fallback: T): T {
+  if (isPersistentDatabaseConfigured()) {
+    const cached = readDocument<T>(filename);
+    if (cached !== undefined) return cached;
+    writeDocument(filename, fallback);
+    return fallback;
+  }
   ensureDbDir();
   const filePath = path.join(DB_DIR, filename);
   if (!fs.existsSync(filePath)) {
@@ -332,6 +344,10 @@ function readJson<T>(filename: string, fallback: T): T {
 }
 
 function writeAtomicJson<T>(filename: string, data: T): void {
+  if (isPersistentDatabaseConfigured()) {
+    writeDocument(filename, data);
+    return;
+  }
   ensureDbDir();
   const filePath = path.join(DB_DIR, filename);
   const tempPath = path.join(DB_DIR, `${filename}.${Date.now()}.${Math.random().toString(36).substring(2, 6)}.tmp`);
@@ -362,6 +378,28 @@ function writeAtomicJson<T>(filename: string, data: T): void {
 // ---------------------------------------------------------------------------
 // 통합 DB 리포지토리 및 다중 파일 원자적 트랜잭션
 // ---------------------------------------------------------------------------
+export interface BankConfigView {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferNotice: string;
+}
+
+function envOr(value: string | undefined, fallback: string): string {
+  return value?.trim() || fallback.trim();
+}
+
+// 운영 계좌는 저장소가 아니라 배포 환경 변수로만 주입한다.
+export function withEnvBankOverrides<T extends BankConfigView>(config: T): T {
+  return {
+    ...config,
+    bankName: envOr(process.env.BANK_NAME, config.bankName),
+    accountNumber: envOr(process.env.BANK_ACCOUNT_NUMBER, config.accountNumber),
+    accountHolder: envOr(process.env.BANK_ACCOUNT_HOLDER, config.accountHolder),
+    transferNotice: envOr(process.env.BANK_TRANSFER_NOTICE, config.transferNotice),
+  };
+}
+
 export const DB = {
   getUsers: (): User[] => readJson<User[]>("users.json", []),
   setUsers: (users: User[]): void => writeAtomicJson("users.json", users),
@@ -372,50 +410,51 @@ export const DB = {
     writeAtomicJson("transfers.json", transfers),
 
   getConfig: (): SystemConfig =>
-    readJson<SystemConfig>("config.json", {
-      bankName: "토스뱅크",
-      accountNumber: "1000-1234-5678",
-      accountHolder: "주식회사 쇼츠메이킹",
-      transferNotice:
-        "입금자명 뒤에 고유 입금 코드를 함께 적어주시면 빠른 확인이 가능합니다. (예: 홍길동SM9F)",
-      allowAutoBankTransfer: true,
-      tierLimits: {
-        free: 3,
-        basic: 30,
-        standard: 100,
-        premium: 150,
-      },
-      tierPricesKRW: {
-        free: 0,
-        basic: 29000,
-        standard: 44900,
-        premium: 79000,
-      },
-      creditPackages: [
-        {
-          id: "pkg_10_3500",
-          name: "10회 패키지",
-          credits: 10,
-          priceKRW: 3500,
-          discountPercent: 0,
+    withEnvBankOverrides(
+      readJson<SystemConfig>("config.json", {
+        bankName: "",
+        accountNumber: "",
+        accountHolder: "",
+        transferNotice: "입금 계좌는 운영자가 확인 후 안내합니다.",
+        allowAutoBankTransfer: false,
+        tierLimits: {
+          free: 3,
+          basic: 30,
+          standard: 100,
+          premium: 150,
         },
-        {
-          id: "pkg_30_10000",
-          name: "30회 패키지",
-          credits: 30,
-          priceKRW: 10000,
-          discountPercent: 5,
+        tierPricesKRW: {
+          free: 0,
+          basic: 29000,
+          standard: 44900,
+          premium: 79000,
         },
-        {
-          id: "pkg_100_30000",
-          name: "100회 패키지",
-          credits: 100,
-          priceKRW: 30000,
-          discountPercent: 14,
-        },
-      ],
-      updatedAt: new Date().toISOString(),
-    }),
+        creditPackages: [
+          {
+            id: "pkg_10_3500",
+            name: "10회 패키지",
+            credits: 10,
+            priceKRW: 3500,
+            discountPercent: 0,
+          },
+          {
+            id: "pkg_30_10000",
+            name: "30회 패키지",
+            credits: 30,
+            priceKRW: 10000,
+            discountPercent: 5,
+          },
+          {
+            id: "pkg_100_30000",
+            name: "100회 패키지",
+            credits: 100,
+            priceKRW: 30000,
+            discountPercent: 14,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      })
+    ),
   setConfig: (config: SystemConfig): void => writeAtomicJson("config.json", config),
 
   getLogs: (): AdminLog[] => readJson<AdminLog[]>("admin_logs.json", []),
@@ -464,6 +503,11 @@ export const DB = {
     writeAtomicJson("credit_purchases.json", list.slice(0, 1000));
     return entry;
   },
+
+  getCreditTransactions: (): unknown[] =>
+    readJson<unknown[]>("credit_transactions.json", []),
+  setCreditTransactions: (transactions: unknown[]): void =>
+    writeAtomicJson("credit_transactions.json", transactions.slice(0, 5000)),
 
   getOpenAIIntegrations: (): OpenAIIntegration[] =>
     readJson<OpenAIIntegration[]>("openai_integrations.json", []),
@@ -592,34 +636,9 @@ export const DB = {
         transfers[tIdx] = transfer;
         users[uIdx] = user;
 
-        // 원자적 동시 저장: 임시 디렉토리에 쓴 후 한 번에 rename
-        const tempTxDir = path.join(DB_DIR, `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-        fs.mkdirSync(tempTxDir, { recursive: true });
-
-        try {
-          // 임시 디렉토리에 두 파일 쓰기
-          const tempUsersPath = path.join(tempTxDir, "users.json");
-          const tempTransfersPath = path.join(tempTxDir, "transfers.json");
-
-          fs.writeFileSync(tempUsersPath, JSON.stringify(users, null, 2), "utf-8");
-          fs.writeFileSync(tempTransfersPath, JSON.stringify(transfers, null, 2), "utf-8");
-
-          // 원자적 파일 교체 (rename은 대부분의 OS에서 원자적)
-          const usersPath = path.join(DB_DIR, "users.json");
-          const transfersPath = path.join(DB_DIR, "transfers.json");
-
-          fs.renameSync(tempUsersPath, usersPath);
-          fs.renameSync(tempTransfersPath, transfersPath);
-
-          // 임시 디렉토리 정리
-          fs.rmSync(tempTxDir, { recursive: true, force: true });
-        } catch (writeErr: any) {
-          // 쓰기 실패 시 임시 디렉토리 정리
-          try {
-            fs.rmSync(tempTxDir, { recursive: true, force: true });
-          } catch {}
-          throw writeErr;
-        }
+        // 두 문서를 같은 요청에 반영한다 (Neon 모드에서는 flush 시점까지 메모리 스냅샷).
+        writeAtomicJson("users.json", users);
+        writeAtomicJson("transfers.json", transfers);
 
         return { success: true, transfer, user };
       } catch (err: any) {

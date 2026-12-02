@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Header } from "@/components/Header";
-import { Film, LogIn, Sparkles, AlertCircle } from "lucide-react";
+import { Film, LogIn, AlertCircle } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -37,11 +37,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function fillAdminDemo() {
-    setEmail("admin@shortsmaking.ai");
-    setPassword("admin1234!");
   }
 
   return (
@@ -106,18 +101,6 @@ export default function LoginPage() {
               {loading ? "로그인 중..." : "로그인"}
             </button>
           </form>
-
-          {/* 데모 빠른 입력 */}
-          <div className="mt-6 border-t border-slate-800 pt-4">
-            <button
-              type="button"
-              onClick={fillAdminDemo}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-700 py-2 text-xs font-medium text-slate-400 hover:border-slate-500 hover:text-white transition"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              관리자 계정으로 자동 입력 (admin@shortsmaking.ai)
-            </button>
-          </div>
 
           <p className="mt-6 text-center text-xs text-slate-400">
             아직 계정이 없으신가요?{" "}
