@@ -227,7 +227,7 @@ export default function AutoPage() {
             교육·공학 설명형 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            브라우저에서 9:16 WebM 영상을 만들고, TikTok 게시용 캡션·해시태그와 자막 파일까지 준비합니다.
+            브라우저에서 9:16 WebM 영상을 만들고, 리셀러 공략용 TikTok 캡션·해시태그와 자막 파일까지 준비합니다.
           </p>
         </div>
 
@@ -494,7 +494,7 @@ export default function AutoPage() {
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <h4 className="flex items-center gap-2 text-sm font-bold text-white">
                         <Copy className="h-4 w-4 text-cyan-400" />
-                        TikTok 캡션 · 해시태그
+                        리셀러 공략 캡션 · 해시태그
                       </h4>
                       <button
                         type="button"
