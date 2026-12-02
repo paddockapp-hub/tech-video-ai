@@ -13,7 +13,9 @@ export const DB_DOCUMENTS = [
 
 const TABLE = "shorts_db_documents";
 
-type NeonQuery = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+type NeonQuery = {
+  query: (sql: string, params?: readonly unknown[]) => Promise<Record<string, unknown>[]>;
+};
 
 let query: NeonQuery | null = null;
 let tableReady = false;
@@ -38,9 +40,14 @@ function getQuery(): NeonQuery {
   return query;
 }
 
+// Neon 1.x 는 값 자리표시자 쿼리를 sql.query() 로만 실행할 수 있다.
+function run(sql: string, params: readonly unknown[] = []): Promise<Record<string, unknown>[]> {
+  return getQuery().query(sql, params);
+}
+
 async function ensureTable(): Promise<void> {
   if (tableReady) return;
-  await getQuery()(
+  await run(
     `CREATE TABLE IF NOT EXISTS ${TABLE} (
        key text PRIMARY KEY,
        value jsonb NOT NULL,
@@ -62,7 +69,7 @@ export function writeDocument(filename: string, data: unknown): void {
 
 async function refreshDocuments(): Promise<void> {
   await ensureTable();
-  const rows = await getQuery()(
+  const rows = await run(
     `SELECT key, value, version FROM ${TABLE} WHERE key = ANY($1)`,
     [[...DB_DOCUMENTS]]
   );
@@ -106,7 +113,7 @@ async function flushDocument(filename: string): Promise<void> {
   const value = JSON.stringify(snapshot.get(filename) ?? null);
   const expected = versions.get(filename) ?? 0;
 
-  const inserted = await getQuery()(
+  const inserted = await run(
     `INSERT INTO ${TABLE} (key, value, version, updated_at)
      VALUES ($1, $2::jsonb, 1, now())
      ON CONFLICT (key) DO UPDATE
@@ -120,7 +127,7 @@ async function flushDocument(filename: string): Promise<void> {
     return;
   }
 
-  const current = await getQuery()(
+  const current = await run(
     `SELECT value, version FROM ${TABLE} WHERE key = $1`,
     [filename]
   );
@@ -130,7 +137,7 @@ async function flushDocument(filename: string): Promise<void> {
   const merged = mergeDocuments(snapshot.get(filename), current[0].value);
   snapshot.set(filename, merged);
 
-  const retried = await getQuery()(
+  const retried = await run(
     `UPDATE ${TABLE}
        SET value = $2::jsonb, version = version + 1, updated_at = now()
      WHERE key = $1 AND version = $3
