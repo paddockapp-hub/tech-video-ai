@@ -29,8 +29,8 @@ export default function HomePage() {
         <div className="grid gap-6 sm:grid-cols-3">
           <FeatureCard
             icon={<Zap className="h-6 w-6 text-cyan-400" />}
-            title="브라우저 WebM 영상 생성"
-            desc="대본 자막과 기하학 애니메이션을 포함한 실제 720×1280 세로 영상을 브라우저에서 만들고 다운로드합니다."
+            title="브라우저 MP4/WebM 영상 생성"
+            desc="실사풍 장면과 자막을 포함한 실제 720×1280 세로 영상을 브라우저에서 만들고 다운로드합니다."
           />
           <FeatureCard
             icon={<Sparkles className="h-6 w-6 text-indigo-400" />}
@@ -40,7 +40,7 @@ export default function HomePage() {
           <FeatureCard
             icon={<ShieldCheck className="h-6 w-6 text-emerald-400" />}
             title="유료 영상 생성 일시 중지"
-            desc="브라우저 로컬 WebM 제작은 무료입니다. 서버 렌더링·계정 영속성 연결 전까지 신규 결제를 받지 않습니다."
+            desc="브라우저 로컬 영상 제작은 무료입니다. 서버 렌더링·계정 영속성 연결 전까지 신규 결제를 받지 않습니다."
           />
         </div>
 
@@ -68,7 +68,7 @@ export default function HomePage() {
                 보관 중인 프로젝트가 없습니다
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mb-6">
-                새 프롬프트 프로젝트를 만들거나, 브라우저에서 WebM 쇼츠를 생성해보세요.
+                새 프롬프트 프로젝트를 만들거나, 브라우저에서 숏츠를 생성해보세요.
               </p>
               <div className="flex justify-center gap-3">
                 <Link

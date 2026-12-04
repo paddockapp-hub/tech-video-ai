@@ -155,14 +155,14 @@ export function HeroSection() {
           지식을 시각화하는
           <br />
           <span className="bg-gradient-to-r from-indigo-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent">
-            세로 WebM 쇼츠 제작
+            세로 숏츠 제작
           </span>
         </h1>
 
         <p className="mx-auto max-w-xl text-base text-slate-300 sm:text-lg leading-relaxed">
-          대본과 주제를 입력하면 브라우저에서 실제 720×1280 WebM 영상과
+          대본과 주제를 입력하면 브라우저에서 실제 720×1280 MP4(미지원 시 WebM) 세로 영상과
           <br className="hidden sm:block" />
-          자막·기하학 애니메이션을 만들 수 있습니다. 음성 합성은 포함되지 않습니다.
+          실사풍 장면·카메라 무빙·방송용 자막을 만들 수 있습니다.
         </p>
 
         <div className="mt-8 flex flex-wrap justify-center gap-4">
@@ -178,7 +178,7 @@ export function HeroSection() {
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-7 py-3.5 text-base font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-800 active:scale-[0.98] transition-all"
           >
             <CreditCard className="h-5 w-5 text-amber-400" />
-            유료 멤버십 중지 · 무료 WebM만 제공
+            유료 멤버십 중지 · 무료 영상만 제공
           </Link>
         </div>
       </div>

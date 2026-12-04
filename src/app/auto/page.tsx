@@ -126,7 +126,7 @@ export default function AutoPage() {
     }, 1000);
 
     const durationSec = estimateDuration(script.trim());
-    setProgress("브라우저에서 실제 WebM 영상 장면을 렌더링 중...");
+    setProgress("실사풍 장면을 준비하고 영상을 렌더링 중...");
 
     try {
       const blob = await renderBrowserVideo({
@@ -143,10 +143,10 @@ export default function AutoPage() {
       setResult({
         video,
         durationSec,
-        format: blob.type || "video/webm",
-        provenance: "3D 실시간 그래픽 & 오디오 렌더링",
+        format: (blob.type || "video/webm").split(";")[0],
+        provenance: "3D 단면 다이어그램 · 연속 컷 · 방송용 자막",
         qualityPassed: blob.size > 0,
-        qualityReport: `3D 세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
+        qualityReport: `시네마틱 세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
       });
       setStatus("success");
       setProgress("완료되었습니다!");
@@ -188,13 +188,13 @@ export default function AutoPage() {
         <div className="mb-8">
           <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-1 text-xs font-semibold text-cyan-300">
             <Zap className="h-3.5 w-3.5 text-cyan-400" />
-            3D 고품질 쇼츠 렌더링 엔진
+            3D 공학 다이어그램 숏츠 엔진
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            3D 과학 & 공학 메커니즘 숏츠 제작기
+            3D 공학 다이어그램 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            입체 3D 지오메트리, 네온 파티클 필드, 바이럴 하이라이트 자막 및 사운드트랙이 결합된 고퀄리티 9:16 쇼츠 영상을 원클릭으로 제작합니다.
+            구조물 단면을 3D로 보여주는 다이어그램에 라벨 콜아웃·1~2초 연속 컷·방송용 자막을 얹어, 유튜브 공학쇼츠 같은 9:16 영상을 원클릭으로 제작합니다.
           </p>
         </div>
 
@@ -329,7 +329,7 @@ export default function AutoPage() {
             />
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
               <span>{script.length}자 · 약 {Math.round(script.length / 5.5)}초 분량</span>
-              <span>브라우저 렌더 · 예상 {estimateDuration(script)}초 · 음성 없음</span>
+              <span>브라우저 렌더 · 예상 {estimateDuration(script)}초 · 나레이션 음성 포함</span>
             </div>
           </div>
 
@@ -347,7 +347,7 @@ export default function AutoPage() {
             ) : (
               <>
                 <Zap className="h-5 w-5" />
-                무료 브라우저 영상 만들기 (WebM)
+                무료 브라우저 영상 만들기 (MP4)
               </>
             )}
           </button>
@@ -363,12 +363,12 @@ export default function AutoPage() {
 
             <div className="space-y-3">
               <StepRow
-                label="제목·카테고리 기반 그래픽 장면 그리기"
+                label="대본 문장별 3D 단면 다이어그램과 컷 프레이밍 구성"
                 active={elapsed < 2}
                 done={elapsed >= 2}
               />
               <StepRow
-                label="대본 자막을 영상 프레임에 합성"
+                label="라벨 콜아웃·방송용 자막·연속 컷 합성"
                 active={elapsed >= 2}
                 done={false}
               />
@@ -435,21 +435,23 @@ export default function AutoPage() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5 space-y-2">
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
-                  <p className="text-xs text-slate-300">· 포맷: 3D {result.format} · 720×1280 (9:16 세로형)</p>
-                  <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 신디사이저 사운드트랙 포함</p>
-                  <p className="text-xs text-slate-300">· 비주얼: 3D 입체 지오메트리 & 네온 파티클</p>
-                  <p className="text-xs text-slate-300">· 자막: 바이럴 임팩트 하이라이트 텍스트</p>
+                  <p className="text-xs text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
+                  <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 나레이션/앰비언트 사운드 포함</p>
+                  <p className="text-xs text-slate-300">· 비주얼: 3D 단면 다이어그램 · 1~2초 연속 컷 · 라벨 콜아웃</p>
+                  <p className="text-xs text-slate-300">· 자막: 방송용 굵은 자막(어절 단위 전환) + 숫자 하이라이트</p>
                 </div>
 
                 <div className="grid gap-3">
                   {result.video && (
                     <a
                       href={result.video}
-                      download={`${title.replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "shorts"}.webm`}
+                      download={`${title.replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "shorts"}.${
+                        result.format.includes("mp4") ? "mp4" : "webm"
+                      }`}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 py-3.5 text-sm font-bold text-white shadow-lg hover:brightness-110 active:scale-[0.98] transition"
                     >
                       <Download className="h-4 w-4" />
-                      WebM 영상 다운로드
+                      {result.format.includes("mp4") ? "MP4" : "WebM"} 영상 다운로드
                     </a>
                   )}
                 </div>
