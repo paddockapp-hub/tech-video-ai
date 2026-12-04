@@ -129,11 +129,14 @@ export default function AutoPage() {
     setProgress("실사풍 장면을 준비하고 영상을 렌더링 중...");
 
     try {
-      const blob = await renderBrowserVideo({
+      const { blob, durationSec: renderedSec } = await renderBrowserVideo({
         script: script.trim(),
         title: title.trim(),
         category: selectedCategory,
         durationSec,
+        topicHints: [activeSubcategory?.name, activeSubcategory?.description]
+          .filter(Boolean)
+          .join(" "),
         onProgress: (progress) => {
           setProgress(`브라우저에서 영상 인코딩 중... ${Math.round(progress * 100)}%`);
         },
@@ -142,7 +145,7 @@ export default function AutoPage() {
 
       setResult({
         video,
-        durationSec,
+        durationSec: renderedSec,
         format: (blob.type || "video/webm").split(";")[0],
         provenance: "3D 단면 다이어그램 · 연속 컷 · 방송용 자막",
         qualityPassed: blob.size > 0,

@@ -29,17 +29,31 @@ export class VideoAudio {
 
   get stream(): MediaStream { return this.dest.stream; }
 
-  /** 문장별 TTS를 /api/tts 에서 받아 디코딩 */
+  /** 문장별 TTS를 /api/tts 에서 받아 디코딩 (일시적 오류는 1회 재시도) */
   async prepare(sentences: string[]) {
     this.buffers = await Promise.all(
       sentences.map(async (text) => {
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-        });
-        if (!res.ok) throw new Error(`TTS 실패 (${res.status})`);
-        return this.ctx.decodeAudioData(await res.arrayBuffer());
+        let lastError = "";
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch("/api/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text }),
+            });
+            if (!res.ok) {
+              const detail = await res.text().catch(() => "");
+              lastError = `TTS 실패 (${res.status}) ${detail.slice(0, 120)}`;
+              if (res.status === 403 || res.status === 503) throw new Error(lastError);
+              continue;
+            }
+            return this.ctx.decodeAudioData(await res.arrayBuffer());
+          } catch (err) {
+            lastError = err instanceof Error ? err.message : String(err);
+            if (lastError.includes("403") || lastError.includes("503")) throw new Error(lastError);
+          }
+        }
+        throw new Error(lastError || "TTS 실패");
       })
     );
     let t = 0.6; // 시작 여유
@@ -51,6 +65,11 @@ export class VideoAudio {
     });
     this.total = t + 0.8;
     return this.timeline;
+  }
+
+  /** 영상 길이를 강제로 늘릴 때 사용 (BGM이 끝까지 이어지도록) */
+  setDuration(seconds: number) {
+    this.total = Math.max(this.total, seconds);
   }
 
   /** 녹화 시작과 동시에 호출: 음성·BGM·덕킹 전부 예약 */

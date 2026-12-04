@@ -4,7 +4,7 @@ export interface ScriptGenerationRequest {
   category: string;
   subcategory: string;
   customTopic?: string;
-  targetDurationSec?: number; // 30, 45, 60
+  targetDurationSec?: number; // 15~30 (권장 22)
 }
 
 export interface GeneratedScriptResult {
@@ -26,7 +26,7 @@ export function generateScriptTemplate(
 ): GeneratedScriptResult {
   const sub = getSubcategoryById(req.category, req.subcategory);
   const topic = req.customTopic || sub?.sampleTopics[0] || "핵심 작동 원리";
-  const duration = req.targetDurationSec || 45;
+  const duration = req.targetDurationSec || 22;
 
   const hook =
     sub?.recommendedHooks[Math.floor(Math.random() * sub.recommendedHooks.length)] ||
@@ -37,25 +37,20 @@ export function generateScriptTemplate(
 
   let sentences: string[] = [];
 
+  // 15~30초 숏츠: 훅 + 3문장 (약 20~25초 분량)
   if (isEngineering) {
     sentences = [
       `${hook}`,
-      `우리가 매일 마주하는 ${topic}의 핵심은 바로 내부의 물리적 메커니즘에 있습니다.`,
-      `단면을 들여다보면 회전축과 기어가 정밀한 각도로 맞물려 있습니다.`,
-      `에너지가 입력되면 고압 상태가 형성되면서 내부 유체가 한 방향으로 가속됩니다.`,
-      `이 과정에서 손실되는 마찰열을 줄이기 위해 특수 냉각 채널이 열을 흡수합니다.`,
-      `결과적으로 작은 힘만으로도 수백 킬로그램의 하중을 완벽하게 제어할 수 있게 됩니다.`,
-      `단순한 부품의 조합이 아닌 수학과 물리학이 완성한 공학의 정수입니다.`,
+      `${topic}, 겉으로는 단순해 보이지만 내부는 정밀한 부품의 연속입니다.`,
+      `동력이 들어오면 축과 기어가 맞물려 힘을 정확하게 전달합니다.`,
+      `마찰열은 냉각 채널로 빠져나가, 작은 힘으로 거대한 하중을 제어합니다.`,
     ];
   } else {
     sentences = [
       `${hook}`,
-      `${topic}을 이해하려면 먼저 교과서가 알려주지 않는 기본 전제부터 짚어야 합니다.`,
-      `대부분의 학생들이 공식만 암기하지만, 실제 핵심은 두 변수 사이의 변화율에 있습니다.`,
-      `그래프의 기울기가 0이 되는 지점을 보면 숨겨진 균형 상태가 명확히 드러납니다.`,
-      `이 조건을 실제 수식에 대입하면 복잡했던 풀이가 단 3줄 만에 정리됩니다.`,
-      `출제자가 변별력을 두는 포인트도 바로 이 직관적 해석 능력입니다.`,
-      `원리를 알면 어떤 응용 문제가 나와도 흔들리지 않습니다.`,
+      `${topic}, 공식만 외우면 절대 보이지 않는 핵심이 있습니다.`,
+      `변화율을 그래프로 그리면 두 변수의 관계가 한눈에 드러납니다.`,
+      `기울기가 0이 되는 지점, 그곳이 문제가 노리는 균형 상태입니다.`,
     ];
   }
 

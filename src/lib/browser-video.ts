@@ -8,7 +8,7 @@
 import {
   DIAGRAM_STYLES,
   drawDiagram,
-  pickDiagram,
+  pickDiagramForTopic,
   type DiagramKind,
 } from "./diagram-scene";
 import { splitSentences } from "./sceneMapper";
@@ -19,12 +19,26 @@ export interface BrowserVideoOptions {
   script: string;
   category: "education" | "engineering";
   durationSec: number;
+  /** 주제 매칭용 힌트(세부 분야 이름·설명 등) */
+  topicHints?: string;
   onProgress?: (progress: number) => void;
+}
+
+export interface BrowserVideoResult {
+  blob: Blob;
+  durationSec: number;
 }
 
 const WIDTH = 720;
 const HEIGHT = 1280;
 const FPS = 30;
+
+/** 결과 영상은 항상 15~30초 */
+export const MIN_VIDEO_SECONDS = 15;
+export const MAX_VIDEO_SECONDS = 30;
+
+/** 한국어 TTS 1배속 대략 발화 속도 (공백 제외 글자/초) */
+const SPEECH_CHARS_PER_SEC = 5.4;
 
 /** 컷 하나의 평균 길이(초). 실제 공학쇼츠처럼 계속 컷이 바뀐다 */
 const CUT_SECONDS = 1.35;
@@ -59,6 +73,45 @@ interface Dust {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+export function estimateSpeechSeconds(text: string): number {
+  const chars = text.replace(/\s+/g, "").length;
+  if (!chars) return 0;
+  return chars / SPEECH_CHARS_PER_SEC + 0.45;
+}
+
+/**
+ * 15~30초 창에 맞게 문장을 앞에서부터 채운다.
+ * 넘치면 마지막 문장을 단어 경계에서 잘라 30초를 넘지 않게 한다.
+ */
+function fitSegments(sentences: string[], speechLimitSec: number): string[] {
+  const picked: string[] = [];
+  let spoken = 0;
+
+  for (const raw of sentences) {
+    const text = raw.trim();
+    if (!text) continue;
+    const est = estimateSpeechSeconds(text);
+
+    if (spoken + est <= speechLimitSec) {
+      picked.push(text);
+      spoken += est;
+      continue;
+    }
+
+    const remain = speechLimitSec - spoken - 0.45;
+    if (remain > 1.6) {
+      const maxChars = Math.floor(remain * SPEECH_CHARS_PER_SEC);
+      const cut = text.slice(0, maxChars);
+      const boundary = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf(","));
+      const trimmed = (boundary > 8 ? cut.slice(0, boundary) : cut).replace(/[\s,·]+$/, "");
+      if (trimmed.length >= 12) picked.push(trimmed);
+    }
+    break;
+  }
+
+  return picked.length > 0 ? picked : [sentences[0]?.trim() || "핵심 원리"];
 }
 
 function easeInOut(t: number): number {
@@ -463,8 +516,9 @@ export async function renderBrowserVideo({
   script,
   category,
   durationSec,
+  topicHints,
   onProgress,
-}: BrowserVideoOptions): Promise<Blob> {
+}: BrowserVideoOptions): Promise<BrowserVideoResult> {
   if (typeof document === "undefined" || typeof MediaRecorder === "undefined") {
     throw new Error(
       "이 브라우저는 영상 녹화를 지원하지 않습니다. Chrome 또는 Edge 브라우저를 사용해주세요."
@@ -491,21 +545,36 @@ export async function renderBrowserVideo({
     ].find((type) => MediaRecorder.isTypeSupported(type)) || "video/webm";
 
   const sentences = splitSentences(script);
-  const segments = sentences.length > 0 ? sentences : [title];
+  // 15~30초: 앞 문장부터 채우고, 30초를 넘길 문장은 단어 경계에서 자른다
+  const segments = fitSegments(
+    sentences.length > 0 ? sentences : [title],
+    MAX_VIDEO_SECONDS - 4
+  );
+
+  // 영상 전체가 같은 주제의 다이어그램으로 이어진다 (책임: 제목 > 세부 분야 > 문장)
+  const hints = `${title} ${topicHints ?? ""}`.trim();
+  const primaryKind: DiagramKind = pickDiagramForTopic(hints, segments.join(" "));
 
   // --- 나레이션 + BGM ---
   let audioEngine: VideoAudio | null = null;
   let timeline: TimelineItem[] = [];
-  let totalDuration = Math.max(3, Math.min(60, Math.floor(durationSec)));
+  let duration = clamp(Math.round(durationSec), MIN_VIDEO_SECONDS, MAX_VIDEO_SECONDS);
   let ttsOk = false;
 
   try {
     audioEngine = new VideoAudio();
     timeline = await audioEngine.prepare(segments);
-    totalDuration = Math.ceil(audioEngine.total + 0.5);
+    duration = clamp(Math.ceil(audioEngine.total + 0.6), MIN_VIDEO_SECONDS, MAX_VIDEO_SECONDS);
+    // BGM이 영상 끝까지 이어지도록 길이를 맞춘다
+    audioEngine.setDuration(duration);
     ttsOk = true;
   } catch (ttsErr) {
     console.warn("[TTS] TTS 실패, 앰비언트 사운드만 사용합니다:", ttsErr);
+    duration = clamp(
+      Math.ceil(segments.reduce((sum, s) => sum + estimateSpeechSeconds(s), 0) + 1.5),
+      MIN_VIDEO_SECONDS,
+      MAX_VIDEO_SECONDS
+    );
     if (audioEngine) {
       try {
         audioEngine.close();
@@ -514,14 +583,12 @@ export async function renderBrowserVideo({
     }
   }
 
-  const duration = totalDuration;
-
   // --- 컷 단위 장면 타임라인 ---
   const shots: Shot[] = [];
   let cutSeq = 0;
 
   const pushCuts = (from: number, to: number, text: string) => {
-    const kind = pickDiagram(text);
+    const kind = primaryKind;
     const style = DIAGRAM_STYLES[kind];
     const len = Math.max(0.55, to - from);
     const cuts = Math.max(1, Math.round(len / CUT_SECONDS));
@@ -579,7 +646,7 @@ export async function renderBrowserVideo({
       if (AudioContextClass) {
         const audioCtx = new AudioContextClass();
         if (audioCtx.state === "suspended") await audioCtx.resume();
-        const audioStream = createAmbientAudioStream(audioCtx, duration);
+              const audioStream = createAmbientAudioStream(audioCtx, duration);
         const audioTracks = audioStream.getAudioTracks();
         if (audioTracks.length > 0) {
           combinedStream = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
@@ -662,7 +729,7 @@ export async function renderBrowserVideo({
     if (blob.size === 0) {
       throw new Error("생성된 영상 데이터가 비어 있습니다.");
     }
-    return blob;
+    return { blob, durationSec: duration };
   } finally {
     if (recorder.state === "recording") recorder.stop();
     combinedStream.getTracks().forEach((t) => t.stop());

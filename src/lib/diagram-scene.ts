@@ -15,23 +15,39 @@ export type DiagramKind =
   | "chip"
   | "rocket"
   | "energy"
-  | "gears";
+  | "gears"
+  | "graph"
+  | "atom"
+  | "circuit";
 
 type Rule = [RegExp, DiagramKind];
 
+/** 위에서부터 먼저 매칭되는 규칙이 이긴다 (좁은 주제 → 넓은 주제 순서) */
 const RULES: Rule[] = [
-  [/터널|해저|지하|지하철|굴착|TBM|침매|배수|하수|수로|땅굴/i, "tunnel"],
-  [/다리|교량|브릿지|현수교|사장교|교각|고가도로|타워|전망대|빌딩|마천루/i, "bridge"],
-  [/칩|반도체|GPU|CPU|트랜지스터|웨이퍼|프로세서|회로|나노|전자/i, "chip"],
-  [/로켓|노즐|추력|발사|위성|우주|제트|터빈|엔진.*연소/i, "rocket"],
-  [/배터리|전기차|충전|리튬|전해질|에너지|태양광|발전|전력/i, "energy"],
-  [/기어|변속|엔진|피스톤|실린더|크랭크|모터|펌프|압축기|구동/i, "engine"],
-  [/기계|로봇|자동화|감속기|축|베어링|관절/i, "gears"],
+  [/터널|해저|지하철|굴착|TBM|침매|배수|하수|수로|땅굴|지하\s?차|지하도/i, "tunnel"],
+  [/다리|교량|브릿지|현수교|사장교|교각|고가도로|댐|마천루|빌딩 구조/i, "bridge"],
+  [/로켓|노즐|추력|발사체|위성|우주|제트|터빈|항공|비행기|날개|양력|초음속|충격파|드론/i, "rocket"],
+  [/배터리|전기차|충전|리튬|전해질|태양광|발전|연료전지|수소|에너지 저장/i, "energy"],
+  [/분자|원자|화학|결합|DNA|유전자|세포|단백질|효소|바이러스|미생물|CRISPR|ATP/i, "atom"],
+  [/반도체|칩|GPU|CPU|웨이퍼|프로세서|트랜지스터|AI|인공지능|신경망|트랜스포머|어텐션|알고리즘|해시|TCP|메모리|소프트웨어|컴퓨터|쿠버네티스/i, "chip"],
+  [/회로|MOSFET|변압기|인버터|전류|저항|전압|무선\s?충전|전자기|패러데이|모터\s?제어|PN\s?접합/i, "circuit"],
+  [/엔진|피스톤|실린더|크랭크|흡기|배기|연소|터보|가솔린|디젤/i, "engine"],
+  [/기어|변속|클러치|감속|구동|베어링|펌프|압축기|로봇|관절|자동화|기계|차동|디퍼렌셜/i, "gears"],
+  [/수학|미적분|함수|그래프|방정식|확률|통계|벡터|행렬|기하|오일러|수능|경제|금리|환율|인플레이션|주가|채권|물리|양자|상대성|중력|파동|열역학|운동량|베르누이|비례|변화율/i, "graph"],
 ];
 
 export function pickDiagram(text: string): DiagramKind {
   for (const [re, kind] of RULES) if (re.test(text)) return kind;
   return "gears";
+}
+
+/**
+ * 제목·세부 분야 같은 주제 힌트를 먼저 보고, 힌트가 없으면 문장에서 고른다.
+ * 영상 전체가 같은 주제의 다이어그램으로 이어지도록 컷마다 같은 종류를 쓴다.
+ */
+export function pickDiagramForTopic(topicHints: string, fallback = ""): DiagramKind {
+  for (const [re, kind] of RULES) if (re.test(topicHints)) return kind;
+  return pickDiagram(fallback);
 }
 
 export interface DiagramStyle {
@@ -49,6 +65,9 @@ export const DIAGRAM_STYLES: Record<DiagramKind, DiagramStyle> = {
   rocket: { color: "#fb7185", accent: "#fecdd3", focus: [360, 760] },
   energy: { color: "#a3e635", accent: "#d9f99d", focus: [360, 700] },
   gears: { color: "#818cf8", accent: "#c7d2fe", focus: [360, 700] },
+  graph: { color: "#38bdf8", accent: "#bae6fd", focus: [360, 720] },
+  atom: { color: "#2dd4bf", accent: "#99f6e4", focus: [360, 700] },
+  circuit: { color: "#f472b6", accent: "#fbcfe8", focus: [360, 740] },
 };
 
 // --- 공용 드로잉 헬퍼 --------------------------------------------------------
@@ -752,6 +771,336 @@ function drawGears(ctx: CanvasRenderingContext2D, t: number, accent: string) {
   callout(ctx, cx - 30, cy + 100, 600, 780, "맞물림", "#fca5a5");
 }
 
+/** 수학·물리·경제: 좌표축 + 곡선 + 접선 + 적분 면적 */
+function drawGraph(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+  const ox = 150;
+  const oy = 1000;
+  const w = 440;
+  const h = 500;
+
+  // 좌표 격자
+  ctx.save();
+  ctx.strokeStyle = "rgba(150,190,230,0.22)";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i <= 8; i++) {
+    const x = ox + (w * i) / 8;
+    ctx.beginPath();
+    ctx.moveTo(x, oy - h);
+    ctx.lineTo(x, oy);
+    ctx.stroke();
+    const y = oy - (h * i) / 8;
+    ctx.beginPath();
+    ctx.moveTo(ox, y);
+    ctx.lineTo(ox + w, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 곡선 정의 (정규화)
+  const curveY = (u: number) => oy - (h * (0.06 + 0.72 * Math.pow(u, 2.05))) - Math.sin(u * 7.4 + t * 0.6) * 12;
+
+  // 적분 면적
+  const area = ctx.createLinearGradient(0, oy - h, 0, oy);
+  area.addColorStop(0, hexToRgba(accent, 0.34));
+  area.addColorStop(1, hexToRgba(accent, 0.02));
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  for (let i = 0; i <= 48; i++) {
+    const u = i / 48;
+    ctx.lineTo(ox + w * u, curveY(u));
+  }
+  ctx.lineTo(ox + w, oy);
+  ctx.closePath();
+  ctx.fillStyle = area;
+  ctx.fill();
+
+  // 축
+  ctx.strokeStyle = "rgba(226,238,250,0.9)";
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  ctx.lineTo(ox + w + 46, oy);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  ctx.lineTo(ox, oy - h - 46);
+  ctx.stroke();
+  arrow(ctx, ox + w + 20, oy, ox + w + 56, oy, "rgba(226,238,250,0.9)", 3.4);
+  arrow(ctx, ox, oy - h - 16, ox, oy - h - 56, "rgba(226,238,250,0.9)", 3.4);
+
+  // 곡선
+  ctx.beginPath();
+  for (let i = 0; i <= 96; i++) {
+    const u = i / 96;
+    const x = ox + w * u;
+    const y = curveY(u);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.stroke();
+
+  // 움직이는 점 + 접선
+  const u = 0.18 + ((t * 0.11) % 0.78);
+  const px = ox + w * u;
+  const py = curveY(u);
+  const slope = (curveY(u + 0.01) - curveY(u - 0.01)) / (w * 0.02);
+  ctx.save();
+  ctx.strokeStyle = "rgba(253,224,71,0.95)";
+  ctx.lineWidth = 4;
+  ctx.setLineDash([12, 9]);
+  ctx.beginPath();
+  ctx.moveTo(px - 140, py - slope * 140);
+  ctx.lineTo(px + 140, py + slope * 140);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  const glow = ctx.createRadialGradient(px, py, 2, px, py, 34);
+  glow.addColorStop(0, "rgba(255,255,255,1)");
+  glow.addColorStop(0.4, hexToRgba(accent, 0.9));
+  glow.addColorStop(1, hexToRgba(accent, 0));
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(px, py, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 수식 카드
+  ctx.save();
+  ctx.font = `700 34px ${FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const fx = ox + w * 0.5;
+  const fy = curveY(0.5) - 96;
+  ctx.strokeStyle = "rgba(0,0,0,0.75)";
+  ctx.lineWidth = 8;
+  ctx.strokeText("y = f(x)", fx, fy);
+  ctx.fillStyle = "#eaf6ff";
+  ctx.fillText("y = f(x)", fx, fy);
+  ctx.restore();
+
+  callout(ctx, px, py, 596, 612, "접선 = 변화율", "#fde047");
+  callout(ctx, ox + w * 0.72, oy - 140, 596, 1012, "적분 면적", accent);
+  callout(ctx, ox - 6, oy - h - 6, 130, 476, "최댓값", "#93c5fd");
+}
+
+/** 화학·생명: 원자핵 + 전자 궤도 + 화학 결합 */
+function drawAtom(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+  const cx = 360;
+  const cy = 700;
+
+  // 궤도 3개
+  const orbits = [0, Math.PI / 3, -Math.PI / 3];
+  orbits.forEach((rot, i) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.strokeStyle = hexToRgba(accent, 0.4);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 300 - i * 22, 128 - i * 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const a = t * (1.1 + i * 0.35) + i * 2.1;
+    const ex = Math.cos(a) * (300 - i * 22);
+    const ey = Math.sin(a) * (128 - i * 10);
+    const glow = ctx.createRadialGradient(ex, ey, 1, ex, ey, 26);
+    glow.addColorStop(0, "rgba(255,255,255,0.95)");
+    glow.addColorStop(0.35, hexToRgba(accent, 0.9));
+    glow.addColorStop(1, hexToRgba(accent, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // 원자핵 (양성자/중성자 뭉치)
+  const nucleons: [number, number, number, string][] = [
+    [-26, -18, 34, "rgba(248,113,113,1)"],
+    [24, -22, 32, "rgba(148,163,184,1)"],
+    [-6, 18, 32, "rgba(148,163,184,1)"],
+    [30, 20, 30, "rgba(248,113,113,1)"],
+    [2, -2, 36, "rgba(251,191,36,1)"],
+  ];
+  const halo = ctx.createRadialGradient(cx, cy, 20, cx, cy, 170);
+  halo.addColorStop(0, hexToRgba(accent, 0.5));
+  halo.addColorStop(1, hexToRgba(accent, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 170, 0, Math.PI * 2);
+  ctx.fill();
+
+  nucleons.forEach(([dx, dy, r, color]) => {
+    const grad = ctx.createRadialGradient(cx + dx - r * 0.3, cy + dy - r * 0.4, r * 0.2, cx + dx, cy + dy, r);
+    grad.addColorStop(0, "rgba(255,255,255,0.95)");
+    grad.addColorStop(1, color);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(8,16,28,0.5)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  });
+
+  // 결합하는 주변 원자
+  const bonds: [number, number][] = [
+    [cx - 250, cy - 230],
+    [cx + 250, cy + 210],
+  ];
+  bonds.forEach(([bx, by], i) => {
+    ctx.strokeStyle = "rgba(226,238,250,0.7)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + (bx < cx ? -46 : 46), cy + (by < cy ? -40 : 40));
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    const g = ctx.createRadialGradient(bx - 10, by - 12, 4, bx, by, 62);
+    g.addColorStop(0, "rgba(255,255,255,0.9)");
+    g.addColorStop(0.35, i === 0 ? "rgba(96,165,250,0.9)" : "rgba(74,222,128,0.9)");
+    g.addColorStop(1, i === 0 ? "rgba(30,64,120,0.9)" : "rgba(20,70,50,0.9)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(bx, by, 62, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  callout(ctx, cx + 16, cy - 6, 596, 560, "원자핵", accent);
+  callout(ctx, cx + 210, cy + 92, 596, 948, "전자 궤도", "#7dd3fc");
+  callout(ctx, cx - 150, cy - 150, 96, 512, "화학 결합", "#a7f3d0");
+}
+
+/** 전기전자: 회로 루프 + 배터리·저항·커패시터 + 흐르는 전류 */
+function drawCircuit(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+  const x0 = 190;
+  const y0 = 560;
+  const x1 = 530;
+  const y1 = 900;
+
+  // 기판
+  extrude(ctx, 26, () => {
+    ctx.fillStyle = "rgba(30,26,44,1)";
+    roundRect(ctx, 110, 470, 500, 520, 22);
+    ctx.fill();
+  });
+  const board = ctx.createLinearGradient(110, 470, 610, 990);
+  board.addColorStop(0, "rgba(38,34,58,1)");
+  board.addColorStop(1, "rgba(18,16,30,1)");
+  roundRect(ctx, 110, 470, 500, 520, 22);
+  ctx.fillStyle = board;
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(accent, 0.35);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 회로 루프
+  const loop: [number, number][] = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  ctx.strokeStyle = hexToRgba(accent, 0.55);
+  ctx.lineWidth = 9;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(loop[0][0], loop[0][1]);
+  for (let i = 1; i <= 4; i++) {
+    const p = loop[i % 4];
+    ctx.lineTo(p[0], p[1]);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // 전류 입자 (루프 둘레를 따라 이동)
+  const segLen = x1 - x0;
+  const perim = segLen * 4;
+  for (let i = 0; i < 14; i++) {
+    let d = (t * 260 + (perim * i) / 14) % perim;
+    let px = x0;
+    let py = y0;
+    if (d < segLen) {
+      px = x0 + d;
+      py = y0;
+    } else if (d < segLen * 2) {
+      px = x1;
+      py = y0 + (d - segLen);
+    } else if (d < segLen * 3) {
+      px = x1 - (d - segLen * 2);
+      py = y1;
+    } else {
+      px = x0;
+      py = y1 - (d - segLen * 3);
+    }
+    const g = ctx.createRadialGradient(px, py, 1, px, py, 16);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.4, hexToRgba(accent, 0.95));
+    g.addColorStop(1, hexToRgba(accent, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, 16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 배터리 (좌측)
+  metalFace(ctx, 96, 690, 96, 128, 10, 1);
+  ctx.strokeStyle = "rgba(20,30,44,0.9)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(120, 730);
+  ctx.lineTo(168, 730);
+  ctx.moveTo(144, 706);
+  ctx.lineTo(144, 754);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(20,30,44,0.9)";
+  ctx.fillRect(120, 784, 48, 6);
+
+  // 저항 (상단 지그재그)
+  ctx.strokeStyle = "rgba(226,238,250,0.95)";
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  const ry = y0;
+  ctx.moveTo(280, ry);
+  for (let i = 0; i < 6; i++) {
+    ctx.lineTo(290 + i * 14, ry + (i % 2 === 0 ? -26 : 26));
+  }
+  ctx.lineTo(380, ry);
+  ctx.stroke();
+
+  // 커패시터 (우측)
+  metalFace(ctx, x1 - 16, 700, 32, 60, 6, 1);
+  metalFace(ctx, x1 - 16, 776, 32, 60, 6, 0.9);
+
+  // IC 칩 (하단)
+  extrude(ctx, 10, () => {
+    ctx.fillStyle = "rgba(40,52,70,1)";
+    roundRect(ctx, 290, y1 - 42, 140, 84, 8);
+    ctx.fill();
+  });
+  metalFace(ctx, 290, y1 - 52, 140, 84, 8, 0.95);
+  ctx.fillStyle = "rgba(30,40,56,0.9)";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillRect(300 + i * 26, y1 + 20, 12, 16);
+  }
+
+  callout(ctx, 96, 754, 96, 606, "전원 (DC)", "#fbbf24");
+  callout(ctx, 330, y0 - 26, 596, 566, "저항 = 전류 제한", accent);
+  callout(ctx, x1, 768, 596, 962, "커패시터", "#93c5fd");
+}
+
 function hexToRgba(hex: string, alpha: number): string {
   const raw = hex.replace("#", "");
   const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
@@ -785,6 +1134,15 @@ export function drawDiagram(
       break;
     case "energy":
       drawEnergy(ctx, t, accent);
+      break;
+    case "graph":
+      drawGraph(ctx, t, accent);
+      break;
+    case "atom":
+      drawAtom(ctx, t, accent);
+      break;
+    case "circuit":
+      drawCircuit(ctx, t, accent);
       break;
     default:
       drawGears(ctx, t, accent);
