@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Film, Zap, CreditCard, Shield, User, LogOut, LogIn, UserPlus } from "lucide-react";
+import { Zap, CreditCard, Shield, User, LogOut, LogIn, UserPlus } from "lucide-react";
 
 interface UserState {
   id: string;
@@ -46,9 +46,14 @@ export function Header() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         {/* 로고 */}
         <Link href="/" className="flex items-center gap-3 group">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 shadow-lg shadow-indigo-500/20 group-hover:scale-105 transition-transform">
-            <Film className="h-5 w-5 text-white" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element -- 정적 SVG 로고는 최적화 없이 제공 */}
+          <img
+            src="/logo.svg"
+            alt="ShortsMaking 로고"
+            width={40}
+            height={40}
+            className="h-10 w-10 rounded-xl shadow-lg shadow-indigo-500/20 group-hover:scale-105 transition-transform"
+          />
           <div>
             <div className="flex items-center gap-2">
               <span className="text-lg font-bold tracking-tight text-white">
