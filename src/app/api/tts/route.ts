@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 // 무상태 TTS: NVIDIA NIM(Magpie TTS Multilingual) HTTP API 사용.
 // NVIDIA_API_KEY 만 있으면 Vercel/로컬 어디서나 동작한다. (WAV 22.05kHz 모노 반환)
@@ -20,15 +21,23 @@ function pickVoice(text: string): { voice: string; language: string } {
 async function synthesize(key: string, body: FormData): Promise<Response> {
   const endpoint = process.env.NVIDIA_TTS_ENDPOINT || DEFAULT_ENDPOINT;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav" },
-      body,
-    });
-    if (res.ok) return res;
-    // 일시적 혼잡(429/5xx)만 한 번 재시도
-    if (res.status !== 429 && res.status < 500) return res;
-    if (attempt === 1) return res;
+    // 제공자가 응답 없이 매달려도 요청이 무한정 열려 있지 않게 20초 상한을 둔다
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav" },
+        body,
+        signal: controller.signal,
+      });
+      if (res.ok) return res;
+      // 일시적 혼잡(429/5xx)만 한 번 재시도
+      if (res.status !== 429 && res.status < 500) return res;
+      if (attempt === 1) return res;
+    } finally {
+      clearTimeout(timer);
+    }
     await new Promise((r) => setTimeout(r, 700));
   }
   throw new Error("unreachable");

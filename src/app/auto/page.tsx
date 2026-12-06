@@ -20,7 +20,7 @@ import {
 import { Header } from "@/components/Header";
 import { CATEGORIES } from "@/lib/categories";
 import { generateScriptTemplate } from "@/lib/script-generator";
-import { renderBrowserVideo } from "@/lib/browser-video";
+import { estimateSpeechSeconds, renderBrowserVideo } from "@/lib/browser-video";
 
 type PipelineStatus = "idle" | "generating" | "success" | "error";
 
@@ -33,12 +33,20 @@ interface PipelineResult {
   qualityReport: string;
 }
 
+/** /api/auth/me 가 돌려주는 안전한 사용자 필드 중 UI에서 쓰는 값 */
+interface AuthUser {
+  monthlyLimit: number;
+  usedCredits: number;
+  bonusCredits: number;
+}
+
 function estimateDuration(script: string) {
-  return Math.max(12, Math.min(30, Math.ceil(script.length / 7)));
+  // 렌더러의 실제 발화 속도 추정과 맞춰 15~30초로 클램프한다
+  return Math.max(15, Math.min(30, Math.ceil(estimateSpeechSeconds(script) + 0.6)));
 }
 
 export default function AutoPage() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<"education" | "engineering">("engineering");
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>("mechanical-automotive");
   const [title, setTitle] = useState("비행기 날개의 원리와 양력 발생");
@@ -153,8 +161,8 @@ export default function AutoPage() {
       });
       setStatus("success");
       setProgress("완료되었습니다!");
-    } catch (err: any) {
-      setError(err.message || "영상 파이프라인 처리 중 오류가 발생했습니다.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "영상 파이프라인 처리 중 오류가 발생했습니다.");
       setStatus("error");
     } finally {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -331,7 +339,7 @@ export default function AutoPage() {
               className="w-full rounded-2xl border border-slate-700 bg-slate-800/60 p-4 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 outline-none font-sans leading-relaxed"
             />
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-              <span>{script.length}자 · 약 {Math.round(script.length / 5.5)}초 분량</span>
+              <span>{script.length}자 · 약 {Math.round(estimateSpeechSeconds(script))}초 분량</span>
               <span>브라우저 렌더 · 예상 {estimateDuration(script)}초 · 나레이션 음성 포함</span>
             </div>
           </div>
@@ -350,7 +358,7 @@ export default function AutoPage() {
             ) : (
               <>
                 <Zap className="h-5 w-5" />
-                무료 브라우저 영상 만들기 (MP4)
+                무료 브라우저 영상 만들기
               </>
             )}
           </button>
@@ -429,6 +437,7 @@ export default function AutoPage() {
                     controls
                     autoPlay
                     playsInline
+                    preload="metadata"
                     className="w-full"
                     style={{ aspectRatio: "9/16" }}
                   />

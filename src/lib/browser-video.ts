@@ -191,12 +191,15 @@ function activeChunk(text: string, localT: number, span: number): ActiveChunk {
 
   const totalWeight = chunks.reduce((sum, c) => sum + c.length, 0) || 1;
   let acc = 0;
+  let lastStart = 0;
   for (const chunk of chunks) {
     const duration = span * (chunk.length / totalWeight);
     if (localT < acc + duration) return { text: chunk, localT: localT - acc };
+    lastStart = acc;
     acc += duration;
   }
-  return { text: chunks[chunks.length - 1], localT: 0 };
+  // 문장 구간이 끝난 뒤에도 마지막 덩어리가 다시 팝업되지 않도록 진행 시간을 유지한다
+  return { text: chunks[chunks.length - 1], localT: Math.max(0, localT - lastStart) };
 }
 
 function drawCaptionLine(
