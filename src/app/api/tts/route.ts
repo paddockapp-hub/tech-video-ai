@@ -2,20 +2,70 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-// 무상태(stateless) TTS: Vercel에서도 동작. OPENAI_API_KEY 환경변수 필요.
+// 무상태 TTS: NVIDIA NIM(Magpie TTS Multilingual) HTTP API 사용.
+// NVIDIA_API_KEY 만 있으면 Vercel/로컬 어디서나 동작한다. (WAV 22.05kHz 모노 반환)
+const DEFAULT_ENDPOINT =
+  "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize";
+
+const KOREAN_VOICE = "Magpie-Multilingual.KO-KR.Aria";
+const ENGLISH_VOICE = "Magpie-Multilingual.EN-US.Aria";
+
+/** 한국어 음절이 하나라도 있으면 한국어 음성으로 읽는다 */
+function pickVoice(text: string): { voice: string; language: string } {
+  return /[\u3131-\uD79D]/.test(text)
+    ? { voice: KOREAN_VOICE, language: "ko-KR" }
+    : { voice: ENGLISH_VOICE, language: "en-US" };
+}
+
+async function synthesize(key: string, body: FormData): Promise<Response> {
+  const endpoint = process.env.NVIDIA_TTS_ENDPOINT || DEFAULT_ENDPOINT;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav" },
+      body,
+    });
+    if (res.ok) return res;
+    // 일시적 혼잡(429/5xx)만 한 번 재시도
+    if (res.status !== 429 && res.status < 500) return res;
+    if (attempt === 1) return res;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  throw new Error("unreachable");
+}
+
 export async function POST(req: Request) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = process.env.NVIDIA_API_KEY;
   if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503 });
 
   const { text } = await req.json().catch(() => ({ text: "" }));
-  if (typeof text !== "string" || !text.trim() || text.length > 400)
-    return NextResponse.json({ error: "text는 1~400자" }, { status: 400 });
+  if (typeof text !== "string" || !text.trim() || text.length > 1000)
+    return NextResponse.json({ error: "text는 1~1000자" }, { status: 400 });
 
-  const r = await fetch("https://api.openai.com/v1/audio/speech", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: "tts-1", voice: "alloy", input: text, response_format: "mp3" }),
+  const { voice, language } = pickVoice(text);
+  const form = new FormData();
+  form.append("text", text.trim());
+  form.append("language", language);
+  form.append("voice", voice);
+  form.append("encoding", "LINEAR_PCM");
+  form.append("sample_rate_hz", "22050");
+
+  let res: Response;
+  try {
+    res = await synthesize(key, form);
+  } catch {
+    return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502 });
+  }
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    console.warn("[TTS] NVIDIA 오류", res.status, detail.slice(0, 200));
+    return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502 });
+  }
+
+  return new Response(await res.arrayBuffer(), {
+    headers: {
+      "Content-Type": "audio/wav",
+      "Cache-Control": "no-store",
+    },
   });
-  if (!r.ok) return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502 });
-  return new Response(await r.arrayBuffer(), { headers: { "Content-Type": "audio/mpeg" } });
 }

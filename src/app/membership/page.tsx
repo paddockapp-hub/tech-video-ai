@@ -77,8 +77,8 @@ export default function MembershipPage() {
       }
 
       const transData = await transRes.json();
-      // billingAvailable은 항상 true로 유지 (결제 UI 활성화)
-      setBillingAvailable(true);
+      // 서버(Vercel fail-closed 등)에서 내려준 billingAvailable 값을 그대로 반영
+      setBillingAvailable(transData.billingAvailable !== false);
       if (transData.bankConfig) {
         setBankConfig(transData.bankConfig);
       }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { DB, BankTransferRequest, MembershipTier } from "@/lib/db";
+import { DB, BankTransferRequest, MembershipTier, isServerless } from "@/lib/db";
 import { isBillingCycle, membershipQuoteMap, quoteMembershipPrice } from "@/lib/billing";
 
 function generateUniqueDepositCode(existingCodes: Set<string>): string {
@@ -27,7 +27,8 @@ export async function GET() {
   const allTransfers = DB.getTransfers();
   const myTransfers = allTransfers.filter((t) => t.userId === user.id);
 
-  const billingAvailable = true;
+  // Vercel/서버리스 환경에서는 영구 저장소가 없으므로 결제·계좌이체 신청을 fail-closed 처리
+  const billingAvailable = !isServerless;
   return NextResponse.json({
     billingAvailable,
     bankConfig: {
@@ -45,6 +46,13 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (isServerless) {
+    return NextResponse.json(
+      { error: "Vercel 서버리스 환경에서는 계좌이체 결제가 비활성화되어 있습니다." },
+      { status: 503 }
+    );
+  }
+
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });

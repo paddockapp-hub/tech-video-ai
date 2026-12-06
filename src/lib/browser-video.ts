@@ -13,6 +13,8 @@ import {
 } from "./diagram-scene";
 import { splitSentences } from "./sceneMapper";
 import { VideoAudio, type TimelineItem } from "./videoAudio";
+import { captionFade, captionPop, cutKick, snapToBeat, titleIntro, whipEase } from "./motion";
+import type { MotionStage } from "./motion-stage";
 
 export interface BrowserVideoOptions {
   title: string;
@@ -177,18 +179,24 @@ function chunkPhrases(text: string, maxChars = 26): string[] {
   return chunks.length > 0 ? chunks : [clean];
 }
 
-function activeChunk(text: string, localT: number, span: number): string {
+interface ActiveChunk {
+  text: string;
+  /** 이 덩어리가 화면에 올라온 뒤 흐른 시간 */
+  localT: number;
+}
+
+function activeChunk(text: string, localT: number, span: number): ActiveChunk {
   const chunks = chunkPhrases(text);
-  if (chunks.length <= 1) return chunks[0] ?? "";
+  if (chunks.length <= 1) return { text: chunks[0] ?? "", localT };
 
   const totalWeight = chunks.reduce((sum, c) => sum + c.length, 0) || 1;
   let acc = 0;
   for (const chunk of chunks) {
     const duration = span * (chunk.length / totalWeight);
-    if (localT < acc + duration) return chunk;
+    if (localT < acc + duration) return { text: chunk, localT: localT - acc };
     acc += duration;
   }
-  return chunks[chunks.length - 1];
+  return { text: chunks[chunks.length - 1], localT: 0 };
 }
 
 function drawCaptionLine(
@@ -345,8 +353,9 @@ function renderFrame(opts: {
   grain: CanvasPattern | null;
   dust: Dust[];
   frame: number;
+  stage: MotionStage | null;
 }) {
-  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame } = opts;
+  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame, stage } = opts;
 
   const shot = shots[shotIndex] ?? shots[shots.length - 1];
   const style = DIAGRAM_STYLES[shot.kind] ?? DIAGRAM_STYLES.gears;
@@ -359,17 +368,32 @@ function renderFrame(opts: {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawBackdrop(ctx, style.accent, elapsed);
 
+  // three.js 3D 레이어: 배경과 다이어그램 사이에 합성해 깊이감을 준다
+  if (stage) {
+    try {
+      const layer = stage.render({ elapsed, localT, progress: p, framing: shot.framing });
+      ctx.drawImage(layer, 0, 0, WIDTH, HEIGHT);
+    } catch (err) {
+      console.warn("[3D Stage] 프레임 렌더 실패:", err);
+    }
+  }
+
+  // 컷이 바뀔 때 카메라가 받는 짧은 임팩트
+  const kick = cutKick(localT);
+
   // 컷마다 프레이밍이 다르다: 전체 → 파트 확대 → 디테일
-  const zoom = shot.framing === 1 ? 1.34 - 0.12 * move : shot.framing === 2 ? 1.12 - 0.08 * move : 0.97 + 0.09 * move;
+  const zoom =
+    (shot.framing === 1 ? 1.34 - 0.12 * move : shot.framing === 2 ? 1.12 - 0.08 * move : 0.97 + 0.09 * move) +
+    kick * 0.06;
   const focusX = shot.framing === 0 ? WIDTH / 2 : shot.focusX;
   const focusY = shot.framing === 0 ? HEIGHT * 0.52 : shot.focusY;
   const dir = shot.seed % 2 === 0 ? 1 : -1;
 
   // 휙 지나가는 컷 전환
-  const whipDur = Math.min(0.18, span * 0.35);
+  const whipDur = Math.min(0.2, span * 0.35);
   const whipping = shot.whip && localT < whipDur;
-  const whipT = whipping ? clamp(localT / whipDur, 0, 1) : 1;
-  const whipShift = whipping ? dir * (1 - whipT) * WIDTH * 0.9 : 0;
+  const whipT = whipping ? whipEase(localT / whipDur) : 1;
+  const whipShift = whipping ? dir * (1 - whipT) * WIDTH * 1.15 : 0;
 
   ctx.save();
   ctx.translate(WIDTH / 2 + whipShift, HEIGHT / 2);
@@ -434,21 +458,36 @@ function renderFrame(opts: {
     ctx.restore();
   }
 
+  // 타이틀: 위에서 내려와 안착 (GSAP 이징)
+  const intro = titleIntro(elapsed / 0.9);
+  ctx.save();
+  ctx.globalAlpha = intro;
+  ctx.translate(0, (1 - intro) * -34);
   drawTitle(ctx, title, style.accent);
+  ctx.restore();
 
   // 자막 (컷이 바뀌어도 문장 흐름은 유지)
   const sentenceSpan = Math.max(0.5, shot.sentenceEnd - shot.sentenceStart);
   const chunk = activeChunk(shot.text, Math.max(0, elapsed - shot.sentenceStart), sentenceSpan);
   const captionSize = 44;
   ctx.font = `800 ${captionSize}px ${FONT_STACK}`;
-  const captionLines = wrapText(ctx, chunk, WIDTH - 110, 2);
+  const captionLines = wrapText(ctx, chunk.text, WIDTH - 110, 2);
   const lineH = captionSize * 1.26;
   const lastBaseline = HEIGHT - 150;
   const firstBaseline = lastBaseline - (captionLines.length - 1) * lineH;
 
+  // 덩어리가 바뀔 때 툭 튀어오르는 팝 애니메이션
+  const pop = captionPop(chunk.localT / Math.min(0.3, sentenceSpan * 0.4));
+  const captionAlpha = captionFade(chunk.localT / 0.16);
+  ctx.save();
+  ctx.globalAlpha = captionAlpha;
+  ctx.translate(WIDTH / 2, firstBaseline);
+  ctx.scale(pop, pop);
+  ctx.translate(-WIDTH / 2, -firstBaseline);
   captionLines.forEach((line, i) => {
     drawCaptionLine(ctx, line, WIDTH / 2, firstBaseline + i * lineH, captionSize, style.accent);
   });
+  ctx.restore();
 
   // 인트로/아웃트로 페이드
   const fade = Math.min(clamp(elapsed / 0.6, 0, 1), clamp((duration - elapsed) / 0.8, 0, 1));
@@ -555,6 +594,15 @@ export async function renderBrowserVideo({
   const hints = `${title} ${topicHints ?? ""}`.trim();
   const primaryKind: DiagramKind = pickDiagramForTopic(hints, segments.join(" "));
 
+  // --- three.js 3D 스테이지 (동적 로드, 실패하면 2D만으로 렌더) ---
+  let stage: MotionStage | null = null;
+  try {
+    const { MotionStage: Stage } = await import("./motion-stage");
+    stage = Stage.create(WIDTH, HEIGHT, DIAGRAM_STYLES[primaryKind].accent);
+  } catch (err) {
+    console.warn("[3D Stage] 사용할 수 없어 2D 렌더로 진행합니다:", err);
+  }
+
   // --- 나레이션 + BGM ---
   let audioEngine: VideoAudio | null = null;
   let timeline: TimelineItem[] = [];
@@ -591,7 +639,8 @@ export async function renderBrowserVideo({
     const kind = primaryKind;
     const style = DIAGRAM_STYLES[kind];
     const len = Math.max(0.55, to - from);
-    const cuts = Math.max(1, Math.round(len / CUT_SECONDS));
+    // 컷 개수를 BGM 비트(96BPM) 배수에 맞춰 끊는다 — huashu-motion의 비트 그리드 방식
+    const cuts = Math.max(1, Math.round(len / snapToBeat(CUT_SECONDS)));
 
     for (let c = 0; c < cuts; c++) {
       const start = from + (len * c) / cuts;
@@ -685,6 +734,35 @@ export async function renderBrowserVideo({
   const startedAt = performance.now();
   let frame = 0;
 
+  // 탭이 백그라운드로 가면 rAF와 녹화 시계를 함께 멈춘다.
+  // (멈추지 않으면 정지된 한 프레임 + 계속 흐르는 소리로 영상이 깨진다)
+  let pausedAt: number | null = null;
+  let pausedTotal = 0;
+  const handleVisibility = () => {
+    if (document.hidden) {
+      if (pausedAt !== null) return;
+      pausedAt = performance.now();
+      if (recorder.state === "recording") {
+        try {
+          recorder.pause();
+        } catch {}
+      }
+      audioEngine?.ctx.suspend().catch(() => {});
+      return;
+    }
+    if (pausedAt === null) return;
+    pausedTotal += performance.now() - pausedAt;
+    pausedAt = null;
+    if (recorder.state === "paused") {
+      try {
+        recorder.resume();
+      } catch {}
+    }
+    audioEngine?.ctx.resume().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", handleVisibility);
+  let watchdogId = 0;
+
   try {
     recorder.start(400);
 
@@ -693,13 +771,16 @@ export async function renderBrowserVideo({
     }
 
     await new Promise<void>((resolve, reject) => {
+      let lastRenderAt = 0;
+
       const renderNextFrame = () => {
-        if (recorder.state !== "recording") {
+        if (recorder.state === "inactive") {
           reject(new Error("영상 인코딩이 중단되었습니다."));
           return;
         }
+        lastRenderAt = performance.now();
 
-        const elapsed = (performance.now() - startedAt) / 1000;
+        const elapsed = (performance.now() - startedAt - pausedTotal) / 1000;
 
         renderFrame({
           ctx,
@@ -711,17 +792,28 @@ export async function renderBrowserVideo({
           grain,
           dust,
           frame,
+          stage,
         });
         frame += 1;
         onProgress?.(Math.min(1, elapsed / duration));
 
         if (elapsed >= duration) {
+          window.clearInterval(watchdogId);
           recorder.stop();
           resolve();
         } else {
           requestAnimationFrame(renderNextFrame);
         }
       };
+
+      // rAF가 조여드는 상황(백그라운드 탭·GPU 지연)에서도 렌더가 멈추지 않게
+      // 보조 타이머로 한 번 더 밀어준다
+      watchdogId = window.setInterval(() => {
+        if (recorder.state !== "inactive" && performance.now() - lastRenderAt > 400) {
+          renderNextFrame();
+        }
+      }, 300);
+
       requestAnimationFrame(renderNextFrame);
     });
 
@@ -731,12 +823,17 @@ export async function renderBrowserVideo({
     }
     return { blob, durationSec: duration };
   } finally {
-    if (recorder.state === "recording") recorder.stop();
+    document.removeEventListener("visibilitychange", handleVisibility);
+    window.clearInterval(watchdogId);
+    if (recorder.state !== "inactive") recorder.stop();
     combinedStream.getTracks().forEach((t) => t.stop());
     if (audioEngine) {
       try {
         audioEngine.close();
       } catch {}
     }
+    try {
+      stage?.dispose();
+    } catch {}
   }
 }

@@ -122,7 +122,7 @@ export interface OpenAIIntegration {
 }
 
 // Vercel / AWS Lambda 등 서버리스 환경(Read-only root) 지원
-const isServerless = process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+export const isServerless = process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 const SOURCE_DB_DIR = path.join(process.cwd(), "data", "db");
 
 export const DB_DIR = isServerless
