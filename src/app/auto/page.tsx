@@ -137,7 +137,7 @@ export default function AutoPage() {
     setProgress("실사풍 장면을 준비하고 영상을 렌더링 중...");
 
     try {
-      const { blob, durationSec: renderedSec } = await renderBrowserVideo({
+      const { blob, durationSec: renderedSec, themeLabel } = await renderBrowserVideo({
         script: script.trim(),
         title: title.trim(),
         category: selectedCategory,
@@ -155,9 +155,9 @@ export default function AutoPage() {
         video,
         durationSec: renderedSec,
         format: (blob.type || "video/webm").split(";")[0],
-        provenance: "3D 단면 다이어그램 · 연속 컷 · 방송용 자막",
+        provenance: `${themeLabel} 테마 팔레트 · 3D 단면 다이어그램 · 연속 컷 · 방송용 자막`,
         qualityPassed: blob.size > 0,
-        qualityReport: `시네마틱 세로 숏츠 생성 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
+        qualityReport: `${themeLabel} 주제 맞춤 렌더 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
       });
       setStatus("success");
       setProgress("완료되었습니다!");

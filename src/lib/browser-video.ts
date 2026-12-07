@@ -12,6 +12,7 @@ import {
   type DiagramKind,
 } from "./diagram-scene";
 import { splitSentences } from "./sceneMapper";
+import { extractTopicTerms, resolveTopicTheme, type TopicTheme } from "./topic-theme";
 import { VideoAudio, type TimelineItem } from "./videoAudio";
 import { captionFade, captionPop, cutKick, snapToBeat, titleIntro, whipEase } from "./motion";
 import type { MotionStage } from "./motion-stage";
@@ -29,6 +30,8 @@ export interface BrowserVideoOptions {
 export interface BrowserVideoResult {
   blob: Blob;
   durationSec: number;
+  /** 렌더에 적용된 주제 테마 이름 (UI 표시용) */
+  themeLabel: string;
 }
 
 const WIDTH = 720;
@@ -62,6 +65,10 @@ interface Shot {
   focusX: number;
   focusY: number;
   whip: boolean;
+  /** 주제에서 뽑은 콜아웃 라벨 (빈 문자열이면 다이어그램 고유 라벨 유지) */
+  labels: string[];
+  /** 문장마다 바뀌는 상단 헤드라인 (수치·핵심어) */
+  headline: string;
 }
 
 interface Dust {
@@ -157,8 +164,8 @@ function wrapText(
 }
 
 /** 문장을 2~3어절 단위 자막 덩어리로 나눈다 */
-function chunkPhrases(text: string, maxChars = 26): string[] {
-  const clean = text.replace(/\s+/g, " ").trim();
+function chunkPhrases(text: string, maxChars = 13): string[] {
+  const clean = displayText(text);
   if (!clean) return [];
 
   const words = clean.split(" ");
@@ -202,36 +209,60 @@ function activeChunk(text: string, localT: number, span: number): ActiveChunk {
   return { text: chunks[chunks.length - 1], localT: Math.max(0, localT - lastStart) };
 }
 
-function drawCaptionLine(
+/**
+ * 레퍼런스(틴글.ai) 자막 스타일: 두꺼운 검정 외곽선 위에 단색을 채운다.
+ * 색은 상단 헤드라인에만 쓰고 본문 자막은 흰색으로 고정한다.
+ */
+function drawOutlinedText(
   ctx: CanvasRenderingContext2D,
   line: string,
   centerX: number,
   baselineY: number,
   size: number,
-  accent: string
+  fill: string
 ) {
   ctx.font = `800 ${size}px ${FONT_STACK}`;
   ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "center";
   ctx.lineJoin = "round";
   ctx.miterLimit = 2;
 
-  ctx.textAlign = "center";
-  ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
-  ctx.lineWidth = size * 0.27;
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = size * 0.3;
   ctx.strokeText(line, centerX, baselineY);
 
-  const tokens = line.split(/(\d[\d,.]*\s?%?)/).filter((t) => t.length > 0);
-  const widths = tokens.map((t) => ctx.measureText(t).width);
-  const totalWidth = widths.reduce((sum, w) => sum + w, 0);
-  let cursor = centerX - totalWidth / 2;
+  ctx.fillStyle = fill;
+  ctx.fillText(line, centerX, baselineY);
+}
 
-  ctx.textAlign = "left";
-  tokens.forEach((token, i) => {
-    ctx.fillStyle = /^\d/.test(token) ? accent : "#ffffff";
-    ctx.fillText(token, cursor, baselineY);
-    cursor += widths[i];
-  });
-  ctx.textAlign = "center";
+/** 상단 헤드라인: 문장마다 바뀌는 핵심어·수치 (수치는 더 크고 흰색) */
+function drawHeadline(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  accent: string,
+  localT: number
+) {
+  if (!text) return;
+  const isStat = /[\d$₩%]/.test(text);
+  let size = isStat || text.length <= 6 ? 76 : 58;
+  const maxW = WIDTH - 96;
+
+  // 화면 폭을 넘으면 글자를 줄여 한 줄에 담는다 (좌우로 잘러나가지 않도록)
+  ctx.font = `800 ${size}px ${FONT_STACK}`;
+  const measured = ctx.measureText(text).width;
+  if (measured > maxW) size = Math.max(30, Math.floor((size * maxW) / measured));
+
+  const y = HEIGHT * 0.275;
+  const pop = captionPop(localT / 0.22);
+  const alpha = captionFade(localT / 0.18);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(WIDTH / 2, y);
+  ctx.scale(pop, pop);
+  ctx.translate(-WIDTH / 2, -y);
+  drawOutlinedText(ctx, text, WIDTH / 2, y, size, isStat ? "#ffffff" : accent);
+  ctx.restore();
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, title: string, accent: string) {
@@ -257,9 +288,52 @@ function drawTitle(ctx: CanvasRenderingContext2D, title: string, accent: string)
   ctx.textAlign = "center";
 }
 
+/** 레퍼런스처럼 구두점 없이 또렷한 자막만 남긴다 (나레이션 텍스트는 그대로 둔다) */
+function displayText(text: string): string {
+  return (
+    text
+      // 3,000 같은 자릿수 약분 쉼표는 살리고 문장 부호만 건드린다
+      .replace(/(\d),(\d)/g, "$1\uE000$2")
+      .replace(/["'“”‘’()\[\]]/g, "")
+      .replace(/[,、]/g, " ")
+      .replace(/[.·…!?]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\uE000/g, ",")
+  );
+}
+
+/**
+ * 문장에서 상단 헤드라인으로 쓸 핵심어를 고른다.
+ * 자막은 문장을 앞에서부터 읽어가므로, 헤드라인은 앞 어절을 그대로 쓰지 않고
+ * 수치 → 핵심 용어 → 문장 뒤쪽 어절 순으로 골라 자막과 같은 말이 겹치지 않게 한다.
+ */
+function pickHeadline(text: string, terms: string[]): string {
+  const stat = text.match(
+    /\d[\d,.]*\s*(?:%|퍼센트|배|mm|cm|km|kg|톤|t|℃|도|초|분|시간|년|개|명|원|달러|W|kW|MW|bar|rpm|Hz|V|A)?/
+  );
+  if (stat) {
+    const token = stat[0].replace(/\s+/g, " ").trim();
+    if (token.replace(/[^\d]/g, "").length >= 2) return token;
+  }
+
+  const matched = terms
+    .filter((term) => term.length > 1 && text.includes(term))
+    .sort((a, b) => b.length - a.length);
+  if (matched.length > 0) return matched[0];
+
+  const words = displayText(text)
+    .split(" ")
+    .filter(Boolean);
+  if (words.length === 0) return "";
+  const tail = words.slice(-2).join(" ");
+  return tail.length <= 10 ? tail : words[words.length - 1];
+}
+
 // --- 배경 / 입자 -------------------------------------------------------------
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, accent: string, elapsed: number) {
+function drawBackdrop(ctx: CanvasRenderingContext2D, theme: TopicTheme, elapsed: number) {
+  const accent = theme.palette.accent;
   const bg = ctx.createRadialGradient(
     WIDTH * 0.5,
     HEIGHT * 0.34,
@@ -268,15 +342,29 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, accent: string, elapsed: nu
     HEIGHT * 0.34,
     HEIGHT * 0.95
   );
-  bg.addColorStop(0, "rgba(16, 38, 66, 1)");
-  bg.addColorStop(0.55, "rgba(7, 18, 33, 1)");
-  bg.addColorStop(1, "rgba(3, 8, 16, 1)");
+  bg.addColorStop(0, theme.palette.bgCore);
+  bg.addColorStop(0.55, theme.palette.bgMid);
+  bg.addColorStop(1, theme.palette.bgEdge);
   ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // 주제 보색 블룸 (같은 구도라도 주제별 색감을 분리한다)
+  const bloom = ctx.createRadialGradient(
+    WIDTH * 0.82,
+    HEIGHT * 0.14,
+    12,
+    WIDTH * 0.82,
+    HEIGHT * 0.14,
+    HEIGHT * 0.52
+  );
+  bloom.addColorStop(0, hexToRgba(theme.palette.secondary, 0.16));
+  bloom.addColorStop(1, hexToRgba(theme.palette.secondary, 0));
+  ctx.fillStyle = bloom;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   // 아래쪽 원근 그리드 (스튜디오 바닥 느낌)
   ctx.save();
-  ctx.strokeStyle = hexToRgba(accent, 0.14);
+  ctx.strokeStyle = hexToRgba(accent, theme.gridAlpha);
   ctx.lineWidth = 1.2;
   const horizon = HEIGHT * 0.62;
   for (let i = -6; i <= 6; i++) {
@@ -296,7 +384,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, accent: string, elapsed: nu
 
   // 상단 은은한 광원
   const top = ctx.createLinearGradient(0, 0, 0, HEIGHT * 0.4);
-  top.addColorStop(0, hexToRgba(accent, 0.12));
+  top.addColorStop(0, hexToRgba(accent, 0.14));
   top.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = top;
   ctx.fillRect(0, 0, WIDTH, HEIGHT * 0.4);
@@ -357,11 +445,14 @@ function renderFrame(opts: {
   dust: Dust[];
   frame: number;
   stage: MotionStage | null;
+  theme: TopicTheme;
 }) {
-  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame, stage } = opts;
+  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame, stage, theme } =
+    opts;
 
   const shot = shots[shotIndex] ?? shots[shots.length - 1];
   const style = DIAGRAM_STYLES[shot.kind] ?? DIAGRAM_STYLES.gears;
+  const accent = theme.palette.accent;
   const span = Math.max(0.35, shot.end - shot.start);
   const localT = Math.max(0, elapsed - shot.start);
   const p = clamp(localT / span, 0, 1);
@@ -369,7 +460,7 @@ function renderFrame(opts: {
 
   ctx.fillStyle = "#03070e";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawBackdrop(ctx, style.accent, elapsed);
+  drawBackdrop(ctx, theme, elapsed);
 
   // three.js 3D 레이어: 배경과 다이어그램 사이에 합성해 깊이감을 준다
   if (stage) {
@@ -405,7 +496,7 @@ function renderFrame(opts: {
     ctx.rotate(((dir * 0.7 - move * 0.7) * Math.PI) / 180);
   }
   ctx.translate(-focusX + Math.sin(elapsed * 1.4) * 3, -focusY + Math.cos(elapsed * 1.1) * 2);
-  drawDiagram(ctx, shot.kind, localT + shot.start, style.accent);
+  drawDiagram(ctx, shot.kind, localT + shot.start, accent, shot.labels);
   ctx.restore();
 
   // 가장자리 소프트 마스크 + 비네트
@@ -453,7 +544,7 @@ function renderFrame(opts: {
 
   if (grain) {
     ctx.save();
-    ctx.globalAlpha = 0.055;
+    ctx.globalAlpha = theme.grainAlpha;
     ctx.globalCompositeOperation = "overlay";
     ctx.translate(-((frame * 37) % 256), -((frame * 61) % 256));
     ctx.fillStyle = grain;
@@ -461,34 +552,41 @@ function renderFrame(opts: {
     ctx.restore();
   }
 
-  // 타이틀: 위에서 내려와 안착 (GSAP 이징)
+  // 타이틀 인트로: 2초만 상단에 머물다 사라지고 그 자리를 헤드라인이 이어받는다
   const intro = titleIntro(elapsed / 0.9);
-  ctx.save();
-  ctx.globalAlpha = intro;
-  ctx.translate(0, (1 - intro) * -34);
-  drawTitle(ctx, title, style.accent);
-  ctx.restore();
+  const titleOut = clamp((2.2 - elapsed) / 0.4, 0, 1);
+  if (intro * titleOut > 0.004) {
+    ctx.save();
+    ctx.globalAlpha = intro * titleOut;
+    ctx.translate(0, (1 - intro) * -34 - (1 - titleOut) * 16);
+    drawTitle(ctx, title, accent);
+    ctx.restore();
+  }
 
-  // 자막 (컷이 바뀌어도 문장 흐름은 유지)
+  // 상단 헤드라인 (문장마다 바뀌는 핵심어·수치)
+  const beatT = Math.max(0, elapsed - shot.sentenceStart);
+  drawHeadline(ctx, shot.headline, accent, beatT);
+
+  // 본문 자막: 두어 마디씩 끊어 화면 중앙에 크게 (컷이 바뀌어도 문장 흐름은 유지)
   const sentenceSpan = Math.max(0.5, shot.sentenceEnd - shot.sentenceStart);
   const chunk = activeChunk(shot.text, Math.max(0, elapsed - shot.sentenceStart), sentenceSpan);
-  const captionSize = 44;
+  const captionSize = 56;
   ctx.font = `800 ${captionSize}px ${FONT_STACK}`;
-  const captionLines = wrapText(ctx, chunk.text, WIDTH - 110, 2);
-  const lineH = captionSize * 1.26;
-  const lastBaseline = HEIGHT - 150;
-  const firstBaseline = lastBaseline - (captionLines.length - 1) * lineH;
+  const captionLines = wrapText(ctx, chunk.text, WIDTH - 120, 2);
+  const lineH = captionSize * 1.24;
+  const centerY = HEIGHT * 0.62;
+  const firstBaseline = centerY - ((captionLines.length - 1) * lineH) / 2;
 
   // 덩어리가 바뀔 때 툭 튀어오르는 팝 애니메이션
   const pop = captionPop(chunk.localT / Math.min(0.3, sentenceSpan * 0.4));
   const captionAlpha = captionFade(chunk.localT / 0.16);
   ctx.save();
   ctx.globalAlpha = captionAlpha;
-  ctx.translate(WIDTH / 2, firstBaseline);
+  ctx.translate(WIDTH / 2, centerY);
   ctx.scale(pop, pop);
-  ctx.translate(-WIDTH / 2, -firstBaseline);
+  ctx.translate(-WIDTH / 2, -centerY);
   captionLines.forEach((line, i) => {
-    drawCaptionLine(ctx, line, WIDTH / 2, firstBaseline + i * lineH, captionSize, style.accent);
+    drawOutlinedText(ctx, line, WIDTH / 2, firstBaseline + i * lineH, captionSize, "#ffffff");
   });
   ctx.restore();
 
@@ -593,15 +691,23 @@ export async function renderBrowserVideo({
     MAX_VIDEO_SECONDS - 4
   );
 
-  // 영상 전체가 같은 주제의 다이어그램으로 이어진다 (책임: 제목 > 세부 분야 > 문장)
+  // 영상 전체가 같은 주제의 다이어그램·팔레트로 이어진다 (책임: 제목 > 세부 분야 > 문장)
   const hints = `${title} ${topicHints ?? ""}`.trim();
-  const primaryKind: DiagramKind = pickDiagramForTopic(hints, segments.join(" "));
+  const theme = resolveTopicTheme(hints, segments.join(" "), category);
+  const primaryKind: DiagramKind = theme.kind ?? pickDiagramForTopic(hints, segments.join(" "));
+  // 대본에서 뽑은 수치·전문 용어를 콜아웃과 자막 하이라이트로 재사용한다
+  const terms = extractTopicTerms(`${title} ${segments.join(" ")}`);
+  const labelsFor = (index: number): string[] => {
+    if (terms.length === 0) return [];
+    // 0번 슬롯은 다이어그램 고유 부품명을 유지하고, 나머지는 컷마다 다른 주제 용어를 쓴다
+    return ["", ...Array.from({ length: 3 }, (_, k) => terms[(index + k) % terms.length])];
+  };
 
   // --- three.js 3D 스테이지 (동적 로드, 실패하면 2D만으로 렌더) ---
   let stage: MotionStage | null = null;
   try {
     const { MotionStage: Stage } = await import("./motion-stage");
-    stage = Stage.create(WIDTH, HEIGHT, DIAGRAM_STYLES[primaryKind].accent);
+    stage = Stage.create(WIDTH, HEIGHT, theme.palette.accent);
   } catch (err) {
     console.warn("[3D Stage] 사용할 수 없어 2D 렌더로 진행합니다:", err);
   }
@@ -641,6 +747,7 @@ export async function renderBrowserVideo({
   const pushCuts = (from: number, to: number, text: string) => {
     const kind = primaryKind;
     const style = DIAGRAM_STYLES[kind];
+    const headline = pickHeadline(text, terms);
     const len = Math.max(0.55, to - from);
     // 컷 개수를 BGM 비트(96BPM) 배수에 맞춰 끊는다 — huashu-motion의 비트 그리드 방식
     const cuts = Math.max(1, Math.round(len / snapToBeat(CUT_SECONDS)));
@@ -660,6 +767,8 @@ export async function renderBrowserVideo({
         focusX: style.focus[0] + ((cutSeq % 2 === 0 ? 1 : -1) * 40),
         focusY: style.focus[1] + ((cutSeq % 3) - 1) * 30,
         whip: cutSeq > 0 && cutSeq % 4 === 3,
+        labels: labelsFor(cutSeq),
+        headline,
       });
       cutSeq += 1;
     }
@@ -737,33 +846,9 @@ export async function renderBrowserVideo({
   const startedAt = performance.now();
   let frame = 0;
 
-  // 탭이 백그라운드로 가면 rAF와 녹화 시계를 함께 멈춘다.
-  // (멈추지 않으면 정지된 한 프레임 + 계속 흐르는 소리로 영상이 깨진다)
-  let pausedAt: number | null = null;
-  let pausedTotal = 0;
-  const handleVisibility = () => {
-    if (document.hidden) {
-      if (pausedAt !== null) return;
-      pausedAt = performance.now();
-      if (recorder.state === "recording") {
-        try {
-          recorder.pause();
-        } catch {}
-      }
-      audioEngine?.ctx.suspend().catch(() => {});
-      return;
-    }
-    if (pausedAt === null) return;
-    pausedTotal += performance.now() - pausedAt;
-    pausedAt = null;
-    if (recorder.state === "paused") {
-      try {
-        recorder.resume();
-      } catch {}
-    }
-    audioEngine?.ctx.resume().catch(() => {});
-  };
-  document.addEventListener("visibilitychange", handleVisibility);
+  // 탭이 가려져도 녹화를 멈추지 않는다.
+  // MediaRecorder.pause()는 그 구간을 결과 파일에서 통째로 버려 21초 대본이 8초짜리
+  // 영상으로 잘려 나오기 때문에, 대신 300ms 보조 타이머가 프레임을 계속 밀어준다.
   let watchdogId = 0;
 
   try {
@@ -783,7 +868,7 @@ export async function renderBrowserVideo({
         }
         lastRenderAt = performance.now();
 
-        const elapsed = (performance.now() - startedAt - pausedTotal) / 1000;
+        const elapsed = (performance.now() - startedAt) / 1000;
 
         renderFrame({
           ctx,
@@ -796,6 +881,7 @@ export async function renderBrowserVideo({
           dust,
           frame,
           stage,
+          theme,
         });
         frame += 1;
         onProgress?.(Math.min(1, elapsed / duration));
@@ -824,9 +910,8 @@ export async function renderBrowserVideo({
     if (blob.size === 0) {
       throw new Error("생성된 영상 데이터가 비어 있습니다.");
     }
-    return { blob, durationSec: duration };
+    return { blob, durationSec: duration, themeLabel: theme.label };
   } finally {
-    document.removeEventListener("visibilitychange", handleVisibility);
     window.clearInterval(watchdogId);
     if (recorder.state !== "inactive") recorder.stop();
     combinedStream.getTracks().forEach((t) => t.stop());

@@ -22,6 +22,9 @@ export type DiagramKind =
 
 type Rule = [RegExp, DiagramKind];
 
+/** 주제에서 뽑은 콜아웃 라벨 (빈 값이면 다이어그램 기본 라벨 유지) */
+export type DiagramLabels = string[];
+
 /** 위에서부터 먼저 매칭되는 규칙이 이긴다 (좁은 주제 → 넓은 주제 순서) */
 const RULES: Rule[] = [
   [/터널|해저|지하철|굴착|TBM|침매|배수|하수|수로|땅굴|지하\s?차|지하도/i, "tunnel"],
@@ -73,6 +76,13 @@ export const DIAGRAM_STYLES: Record<DiagramKind, DiagramStyle> = {
 // --- 공용 드로잉 헬퍼 --------------------------------------------------------
 
 const FONT = '"Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+
+/** 주제 라벨이 있으면 그걸, 없으면 다이어그램 고유 부품명을 쓴다 */
+function pick(labels: DiagramLabels | undefined, index: number, fallback: string): string {
+  const value = labels?.[index]?.trim();
+  if (!value) return fallback;
+  return value.length > 16 ? value.slice(0, 16) : value;
+}
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -275,7 +285,7 @@ function gear(
 // --- 장면들 ------------------------------------------------------------------
 
 /** 해저 터널 단면: 물 + 지층 + 터널 링 + 차량 + 화재 연기 */
-function drawTunnel(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawTunnel(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   // 지층
   ctx.fillStyle = "rgba(38,52,74,0.9)";
   ctx.fillRect(60, 470, 600, 300);
@@ -378,14 +388,14 @@ function drawTunnel(ctx: CanvasRenderingContext2D, t: number, accent: string) {
   ctx.stroke();
   ctx.restore();
 
-  callout(ctx, cx + 96, fireY - 6, 596, 520, "화재 발생 지점", "#fca5a5");
-  callout(ctx, cx + 40, cy + 150, 556, 940, "대피 경로", "#4ade80");
-  callout(ctx, cx - 150, 360, 96, 300, "해저 40m", accent);
-  callout(ctx, cx - 120, cy + 74, 92, 1010, "차량 정체", "#93c5fd");
+  callout(ctx, cx + 96, fireY - 6, 596, 520, pick(labels, 0, "화재 발생 지점"), "#fca5a5");
+  callout(ctx, cx + 40, cy + 150, 556, 940, pick(labels, 1, "대피 경로"), "#4ade80");
+  callout(ctx, cx - 150, 360, 96, 300, pick(labels, 2, "해저 40m"), accent);
+  callout(ctx, cx - 120, cy + 74, 92, 1010, pick(labels, 3, "차량 정체"), "#93c5fd");
 }
 
 /** 사장교/터널형 구조물: 데크 + 주탑 + 케이블 + 하중 */
-function drawBridge(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawBridge(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   // 물
   ctx.fillStyle = "rgba(10,38,66,0.9)";
   ctx.fillRect(0, 900, 720, 380);
@@ -436,13 +446,13 @@ function drawBridge(ctx: CanvasRenderingContext2D, t: number, accent: string) {
   const carX = ((t * 120) % 720) - 40;
   metalFace(ctx, carX, 800, 64, 26, 6, 0.92);
 
-  callout(ctx, 360, 320, 596, 262, "주탑", accent);
-  callout(ctx, 190, 848, 108, 1010, "케이블 장력", "#fbbf24");
-  callout(ctx, 600, 848, 636, 720, "차량 하중", "#93c5fd");
+  callout(ctx, 360, 320, 596, 262, pick(labels, 0, "주탑"), accent);
+  callout(ctx, 190, 848, 108, 1010, pick(labels, 1, "케이블 장력"), "#fbbf24");
+  callout(ctx, 600, 848, 636, 720, pick(labels, 2, "차량 하중"), "#93c5fd");
 }
 
 /** 엔진 실린더 단면: 피스톤 + 크랭크 + 흡기/배기 */
-function drawEngine(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawEngine(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const boreX = 300;
   const boreY = 420;
   const boreW = 240;
@@ -516,13 +526,13 @@ function drawEngine(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     ctx.fill();
   }
 
-  callout(ctx, pinX, pistonY + 40, 596, 470, "피스톤", accent);
-  callout(ctx, 200, boreY + 60, 92, 372, "흡기", "#60a5fa");
-  callout(ctx, handleX, handleY, 596, 990, "크랭크축", "#fde047");
+  callout(ctx, pinX, pistonY + 40, 596, 470, pick(labels, 0, "피스톤"), accent);
+  callout(ctx, 200, boreY + 60, 92, 372, pick(labels, 1, "흡기"), "#60a5fa");
+  callout(ctx, handleX, handleY, 596, 990, pick(labels, 2, "크랭크축"), "#fde047");
 }
 
 /** 반도체: PCB + 다이 + 데이터 펄스 */
-function drawChip(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawChip(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   // 기판 (아이소메트릭 느낌의 평면)
   extrude(ctx, 26, () => {
     ctx.fillStyle = "rgba(16,40,32,1)";
@@ -595,13 +605,13 @@ function drawChip(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     metalFace(ctx, x, 900, 12, 74, 3, 1);
   }
 
-  callout(ctx, 360, 750, 596, 620, "GPU 다이", accent);
-  callout(ctx, 480, 620, 596, 900, "데이터 펄스", "#6ee7b7");
-  callout(ctx, 240, 940, 120, 1060, "방열판", "#93c5fd");
+  callout(ctx, 360, 750, 596, 620, pick(labels, 0, "GPU 다이"), accent);
+  callout(ctx, 480, 620, 596, 900, pick(labels, 1, "데이터 펄스"), "#6ee7b7");
+  callout(ctx, 240, 940, 120, 1060, pick(labels, 2, "방열판"), "#93c5fd");
 }
 
 /** 로켓 노즐: 벨 + 초음속 배기 + 충격 다이아몬드 */
-function drawRocket(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawRocket(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const cx = 360;
 
   // 연소실 + 노즐
@@ -672,13 +682,13 @@ function drawRocket(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     arrow(ctx, cx + 190, y, cx + 130, y + 24, hexToRgba(accent, 0.8), 4);
   }
 
-  callout(ctx, cx, 470, 596, 430, "노즐 목", accent);
-  callout(ctx, cx, 720, 596, 800, "초음속 배기", "#fcd34d");
-  callout(ctx, cx - 120, 400, 96, 336, "연소실", "#fca5a5");
+  callout(ctx, cx, 470, 596, 430, pick(labels, 0, "노즐 목"), accent);
+  callout(ctx, cx, 720, 596, 800, pick(labels, 1, "초음속 배기"), "#fcd34d");
+  callout(ctx, cx - 120, 400, 96, 336, pick(labels, 2, "연소실"), "#fca5a5");
 }
 
 /** 배터리 셀 단면: 층 구조 + 리튬이온 이동 */
-function drawEnergy(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawEnergy(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const x = 180;
   const y = 420;
   const w = 360;
@@ -728,13 +738,13 @@ function drawEnergy(ctx: CanvasRenderingContext2D, t: number, accent: string) {
   ctx.lineTo(x + w + 70 + flow * 0.2, y + 40);
   ctx.stroke();
 
-  callout(ctx, x + 40, y + 120, 96, 372, "양극", accent);
-  callout(ctx, x + w - 60, y + 320, 596, 600, "리튬이온 이동", "#bef264");
-  callout(ctx, x + w / 2, y + h - 60, 560, 1010, "전해질", "#93c5fd");
+  callout(ctx, x + 40, y + 120, 96, 372, pick(labels, 0, "양극"), accent);
+  callout(ctx, x + w - 60, y + 320, 596, 600, pick(labels, 1, "리튬이온 이동"), "#bef264");
+  callout(ctx, x + w / 2, y + h - 60, 560, 1010, pick(labels, 2, "전해질"), "#93c5fd");
 }
 
 /** 기어 트레인: 맞물린 기어 + 토크 */
-function drawGears(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawGears(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const cx = 360;
   const cy = 720;
 
@@ -766,13 +776,13 @@ function drawGears(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     ctx.globalAlpha = 1;
   }
 
-  callout(ctx, cx - 120, cy - 40, 100, 430, "구동 기어", accent);
-  callout(ctx, cx + 170, cy + 130, 596, 980, "감속 기어", "#fcd34d");
-  callout(ctx, cx - 30, cy + 100, 600, 780, "맞물림", "#fca5a5");
+  callout(ctx, cx - 120, cy - 40, 100, 430, pick(labels, 0, "구동 기어"), accent);
+  callout(ctx, cx + 170, cy + 130, 596, 980, pick(labels, 1, "감속 기어"), "#fcd34d");
+  callout(ctx, cx - 30, cy + 100, 600, 780, pick(labels, 2, "맞물림"), "#fca5a5");
 }
 
 /** 수학·물리·경제: 좌표축 + 곡선 + 접선 + 적분 면적 */
-function drawGraph(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawGraph(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const ox = 150;
   const oy = 1000;
   const w = 440;
@@ -884,13 +894,13 @@ function drawGraph(ctx: CanvasRenderingContext2D, t: number, accent: string) {
   ctx.fillText("y = f(x)", fx, fy);
   ctx.restore();
 
-  callout(ctx, px, py, 596, 612, "접선 = 변화율", "#fde047");
-  callout(ctx, ox + w * 0.72, oy - 140, 596, 1012, "적분 면적", accent);
-  callout(ctx, ox - 6, oy - h - 6, 130, 476, "최댓값", "#93c5fd");
+  callout(ctx, px, py, 596, 612, pick(labels, 0, "접선 = 변화율"), "#fde047");
+  callout(ctx, ox + w * 0.72, oy - 140, 596, 1012, pick(labels, 1, "적분 면적"), accent);
+  callout(ctx, ox - 6, oy - h - 6, 130, 476, pick(labels, 2, "최댓값"), "#93c5fd");
 }
 
 /** 화학·생명: 원자핵 + 전자 궤도 + 화학 결합 */
-function drawAtom(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawAtom(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const cx = 360;
   const cy = 700;
 
@@ -976,13 +986,13 @@ function drawAtom(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     ctx.fill();
   });
 
-  callout(ctx, cx + 16, cy - 6, 596, 560, "원자핵", accent);
-  callout(ctx, cx + 210, cy + 92, 596, 948, "전자 궤도", "#7dd3fc");
-  callout(ctx, cx - 150, cy - 150, 96, 512, "화학 결합", "#a7f3d0");
+  callout(ctx, cx + 16, cy - 6, 596, 560, pick(labels, 0, "원자핵"), accent);
+  callout(ctx, cx + 210, cy + 92, 596, 948, pick(labels, 1, "전자 궤도"), "#7dd3fc");
+  callout(ctx, cx - 150, cy - 150, 96, 512, pick(labels, 2, "화학 결합"), "#a7f3d0");
 }
 
 /** 전기전자: 회로 루프 + 배터리·저항·커패시터 + 흐르는 전류 */
-function drawCircuit(ctx: CanvasRenderingContext2D, t: number, accent: string) {
+function drawCircuit(ctx: CanvasRenderingContext2D, t: number, accent: string, labels?: DiagramLabels) {
   const x0 = 190;
   const y0 = 560;
   const x1 = 530;
@@ -1096,9 +1106,9 @@ function drawCircuit(ctx: CanvasRenderingContext2D, t: number, accent: string) {
     ctx.fillRect(300 + i * 26, y1 + 20, 12, 16);
   }
 
-  callout(ctx, 96, 754, 96, 606, "전원 (DC)", "#fbbf24");
-  callout(ctx, 330, y0 - 26, 596, 566, "저항 = 전류 제한", accent);
-  callout(ctx, x1, 768, 596, 962, "커패시터", "#93c5fd");
+  callout(ctx, 96, 754, 96, 606, pick(labels, 0, "전원 (DC)"), "#fbbf24");
+  callout(ctx, 330, y0 - 26, 596, 566, pick(labels, 1, "저항 = 전류 제한"), accent);
+  callout(ctx, x1, 768, 596, 962, pick(labels, 2, "커패시터"), "#93c5fd");
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -1112,40 +1122,41 @@ export function drawDiagram(
   ctx: CanvasRenderingContext2D,
   kind: DiagramKind,
   t: number,
-  accent: string
+  accent: string,
+  labels?: DiagramLabels
 ) {
   ctx.save();
   ctx.lineJoin = "round";
   switch (kind) {
     case "tunnel":
-      drawTunnel(ctx, t, accent);
+      drawTunnel(ctx, t, accent, labels);
       break;
     case "bridge":
-      drawBridge(ctx, t, accent);
+      drawBridge(ctx, t, accent, labels);
       break;
     case "engine":
-      drawEngine(ctx, t, accent);
+      drawEngine(ctx, t, accent, labels);
       break;
     case "chip":
-      drawChip(ctx, t, accent);
+      drawChip(ctx, t, accent, labels);
       break;
     case "rocket":
-      drawRocket(ctx, t, accent);
+      drawRocket(ctx, t, accent, labels);
       break;
     case "energy":
-      drawEnergy(ctx, t, accent);
+      drawEnergy(ctx, t, accent, labels);
       break;
     case "graph":
-      drawGraph(ctx, t, accent);
+      drawGraph(ctx, t, accent, labels);
       break;
     case "atom":
-      drawAtom(ctx, t, accent);
+      drawAtom(ctx, t, accent, labels);
       break;
     case "circuit":
-      drawCircuit(ctx, t, accent);
+      drawCircuit(ctx, t, accent, labels);
       break;
     default:
-      drawGears(ctx, t, accent);
+      drawGears(ctx, t, accent, labels);
   }
   ctx.restore();
 }
