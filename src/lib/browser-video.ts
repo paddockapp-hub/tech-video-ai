@@ -5,17 +5,12 @@
 // 1~2초마다 컷이 바뀌며 라벨 콜아웃·자막·나레이션이 붙는다.
 // =============================================================================
 
-import {
-  DIAGRAM_STYLES,
-  drawDiagram,
-  pickDiagramForTopic,
-  type DiagramKind,
-} from "./diagram-scene";
+import { DIAGRAM_STYLES, pickDiagramForTopic, type DiagramKind } from "./diagram-scene";
+import { ForgeStage } from "./forge/scene";
 import { splitSentences } from "./sceneMapper";
 import { extractTopicTerms, resolveTopicTheme, type TopicTheme } from "./topic-theme";
 import { VideoAudio, type TimelineItem } from "./videoAudio";
-import { captionFade, captionPop, cutKick, snapToBeat, titleIntro, whipEase } from "./motion";
-import type { MotionStage } from "./motion-stage";
+import { captionFade, captionPop, snapToBeat, titleIntro } from "./motion";
 
 export interface BrowserVideoOptions {
   title: string;
@@ -38,9 +33,9 @@ const WIDTH = 720;
 const HEIGHT = 1280;
 const FPS = 30;
 
-/** 결과 영상은 항상 15~30초 */
+/** 결과 영상은 항상 15~60초 */
 export const MIN_VIDEO_SECONDS = 15;
-export const MAX_VIDEO_SECONDS = 30;
+export const MAX_VIDEO_SECONDS = 60;
 
 /** 한국어 TTS 1배속 대략 발화 속도 (공백 제외 글자/초) */
 const SPEECH_CHARS_PER_SEC = 5.4;
@@ -91,8 +86,8 @@ export function estimateSpeechSeconds(text: string): number {
 }
 
 /**
- * 15~30초 창에 맞게 문장을 앞에서부터 채운다.
- * 넘치면 마지막 문장을 단어 경계에서 잘라 30초를 넘지 않게 한다.
+ * 15~60초 창에 맞게 문장을 앞에서부터 채운다.
+ * 넘치면 마지막 문장을 단어 경계에서 잘라 60초를 넘지 않게 한다.
  */
 function fitSegments(sentences: string[], speechLimitSec: number): string[] {
   const picked: string[] = [];
@@ -444,60 +439,37 @@ function renderFrame(opts: {
   grain: CanvasPattern | null;
   dust: Dust[];
   frame: number;
-  stage: MotionStage | null;
+  forge: ForgeStage | null;
   theme: TopicTheme;
 }) {
-  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame, stage, theme } =
+  const { ctx, shots, shotIndex, title, elapsed, duration, grain, dust, frame, forge, theme } =
     opts;
 
   const shot = shots[shotIndex] ?? shots[shots.length - 1];
-  const style = DIAGRAM_STYLES[shot.kind] ?? DIAGRAM_STYLES.gears;
   const accent = theme.palette.accent;
   const span = Math.max(0.35, shot.end - shot.start);
   const localT = Math.max(0, elapsed - shot.start);
   const p = clamp(localT / span, 0, 1);
-  const move = easeInOut(p);
 
   ctx.fillStyle = "#03070e";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawBackdrop(ctx, theme, elapsed);
 
-  // three.js 3D 레이어: 배경과 다이어그램 사이에 합성해 깊이감을 준다
-  if (stage) {
+  // 3D 영상: 스튜디오 환경 + 3D 모델 + 디오라마 세트를 그대로 합성한다.
+  // 5막 구조는 영상 진행률에서 뽑고, 막 안의 진행률로 카메라가 파고든다.
+  let rendered = false;
+  if (forge) {
     try {
-      const layer = stage.render({ elapsed, localT, progress: p, framing: shot.framing });
+      const overall = clamp(elapsed / Math.max(duration, 0.001), 0, 1);
+      const act = Math.min(5, 1 + Math.floor(overall * 5));
+      const actProgress = clamp(overall * 5 - (act - 1), 0, 1);
+      const layer = forge.render(elapsed, act, actProgress);
       ctx.drawImage(layer, 0, 0, WIDTH, HEIGHT);
+      rendered = true;
     } catch (err) {
       console.warn("[3D Stage] 프레임 렌더 실패:", err);
     }
   }
-
-  // 컷이 바뀔 때 카메라가 받는 짧은 임팩트
-  const kick = cutKick(localT);
-
-  // 컷마다 프레이밍이 다르다: 전체 → 파트 확대 → 디테일
-  const zoom =
-    (shot.framing === 1 ? 1.34 - 0.12 * move : shot.framing === 2 ? 1.12 - 0.08 * move : 0.97 + 0.09 * move) +
-    kick * 0.06;
-  const focusX = shot.framing === 0 ? WIDTH / 2 : shot.focusX;
-  const focusY = shot.framing === 0 ? HEIGHT * 0.52 : shot.focusY;
-  const dir = shot.seed % 2 === 0 ? 1 : -1;
-
-  // 휙 지나가는 컷 전환
-  const whipDur = Math.min(0.2, span * 0.35);
-  const whipping = shot.whip && localT < whipDur;
-  const whipT = whipping ? whipEase(localT / whipDur) : 1;
-  const whipShift = whipping ? dir * (1 - whipT) * WIDTH * 1.15 : 0;
-
-  ctx.save();
-  ctx.translate(WIDTH / 2 + whipShift, HEIGHT / 2);
-  ctx.scale(zoom, zoom);
-  if (shot.framing === 2) {
-    ctx.rotate(((dir * 0.7 - move * 0.7) * Math.PI) / 180);
-  }
-  ctx.translate(-focusX + Math.sin(elapsed * 1.4) * 3, -focusY + Math.cos(elapsed * 1.1) * 2);
-  drawDiagram(ctx, shot.kind, localT + shot.start, accent, shot.labels);
-  ctx.restore();
+  if (!rendered) drawBackdrop(ctx, theme, elapsed);
 
   // 가장자리 소프트 마스크 + 비네트
   const vignette = ctx.createRadialGradient(
@@ -685,7 +657,7 @@ export async function renderBrowserVideo({
     ].find((type) => MediaRecorder.isTypeSupported(type)) || "video/webm";
 
   const sentences = splitSentences(script);
-  // 15~30초: 앞 문장부터 채우고, 30초를 넘길 문장은 단어 경계에서 자른다
+  // 15~60초: 앞 문장부터 채우고, 60초를 넘길 문장은 단어 경계에서 자른다
   const segments = fitSegments(
     sentences.length > 0 ? sentences : [title],
     MAX_VIDEO_SECONDS - 4
@@ -703,11 +675,10 @@ export async function renderBrowserVideo({
     return ["", ...Array.from({ length: 3 }, (_, k) => terms[(index + k) % terms.length])];
   };
 
-  // --- three.js 3D 스테이지 (동적 로드, 실패하면 2D만으로 렌더) ---
-  let stage: MotionStage | null = null;
+  // --- 3D 영상 스테이지 (forge 파이프라인, 실패하면 2D 백그라운드로 렌더) ---
+  let forge: ForgeStage | null = null;
   try {
-    const { MotionStage: Stage } = await import("./motion-stage");
-    stage = Stage.create(WIDTH, HEIGHT, theme.palette.accent);
+    forge = new ForgeStage({ width: WIDTH, height: HEIGHT, topic: `${title} ${topicHints ?? ""}` });
   } catch (err) {
     console.warn("[3D Stage] 사용할 수 없어 2D 렌더로 진행합니다:", err);
   }
@@ -880,7 +851,7 @@ export async function renderBrowserVideo({
           grain,
           dust,
           frame,
-          stage,
+          forge,
           theme,
         });
         frame += 1;
@@ -921,7 +892,7 @@ export async function renderBrowserVideo({
       } catch {}
     }
     try {
-      stage?.dispose();
+      forge?.dispose();
     } catch {}
   }
 }

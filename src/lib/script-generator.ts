@@ -4,7 +4,7 @@ export interface ScriptGenerationRequest {
   category: string;
   subcategory: string;
   customTopic?: string;
-  targetDurationSec?: number; // 15~30 (권장 22)
+  targetDurationSec?: number; // 15~60 (권장 22)
 }
 
 export interface GeneratedScriptResult {
@@ -35,24 +35,30 @@ export function generateScriptTemplate(
   // 공학 카테고리일 때와 교육 카테고리일 때의 차별화 템플릿
   const isEngineering = req.category === "engineering";
 
-  let sentences: string[] = [];
+  // 문장 수를 길이에 맞춰 늘린다 (22초≈4문장, 60초≈7문장)
+  const sentenceCount = Math.min(7, Math.max(3, Math.round(duration / 8)));
 
-  // 15~30초 숏츠: 훅 + 3문장 (약 20~25초 분량)
-  if (isEngineering) {
-    sentences = [
-      `${hook}`,
-      `${topic}, 겉으로는 단순해 보이지만 내부는 정밀한 부품의 연속입니다.`,
-      `동력이 들어오면 축과 기어가 맞물려 힘을 정확하게 전달합니다.`,
-      `마찰열은 냉각 채널로 빠져나가, 작은 힘으로 거대한 하중을 제어합니다.`,
-    ];
-  } else {
-    sentences = [
-      `${hook}`,
-      `${topic}, 공식만 외우면 절대 보이지 않는 핵심이 있습니다.`,
-      `변화율을 그래프로 그리면 두 변수의 관계가 한눈에 드러납니다.`,
-      `기울기가 0이 되는 지점, 그곳이 문제가 노리는 균형 상태입니다.`,
-    ];
-  }
+  // 훅 → 정의 → 준비 → 공정 → 검증 → 마무리 순서로 이어지는 한 줄기 대본.
+  // 특정 원리를 단정하지 않고 과정 구조로 설명해, 어떤 주제에도 어색하지 않다.
+  const engineering = [
+    `${topic}, 겉으로 보이는 결과는 한 번에 만들어지지 않습니다.`,
+    `먼저 재료를 고릅니다. 같은 재료라도 두께와 순도에 따라 결과가 달라집니다.`,
+    `다음은 형태를 잡는 단계입니다. 오차를 줄이는 정밀 가공이 품질을 결정합니다.`,
+    `이어서 기능을 더합니다. 표면과 내부를 각각 다르게 처리해야 역할이 살아납니다.`,
+    `마지막은 검사입니다. 기준을 통과하지 못한 것은 다시 앞 단계로 돌아갑니다.`,
+    `이 과정이 한 번에 맞아떨어질 때, 우리가 아는 완성품이 됩니다.`,
+  ];
+  const education = [
+    `${topic}, 공식만 외우면 왜 그런지가 보이지 않습니다.`,
+    `먼저 조건을 정리합니다. 무엇이 변하고 무엇이 고정인지 나누는 것이 출발점입니다.`,
+    `다음은 관계를 식으로 세우는 단계입니다. 두 값이 어떻게 함께 움직이는지 확인합니다.`,
+    `그래프에서 기울기와 균형점을 찾으면, 답이 어디 있는지 보입니다.`,
+    `정리한 조건을 다시 대입해, 결과가 왜 그렇게 나오는지 확인합니다.`,
+    `이 순서를 한 번만 따라가면 어떤 문제에도 같은 방식으로 답할 수 있습니다.`,
+  ];
+
+  const body = isEngineering ? engineering : education;
+  const sentences = [hook, ...body.slice(0, Math.max(2, sentenceCount - 1))];
 
   const narrationScript = sentences.join("\n");
   const stepCount = sentences.length;

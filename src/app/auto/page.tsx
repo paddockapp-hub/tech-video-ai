@@ -41,8 +41,8 @@ interface AuthUser {
 }
 
 function estimateDuration(script: string) {
-  // 렌더러의 실제 발화 속도 추정과 맞춰 15~30초로 클램프한다
-  return Math.max(15, Math.min(30, Math.ceil(estimateSpeechSeconds(script) + 0.6)));
+  // 렌더러의 실제 발화 속도 추정과 맞춰 15~60초로 클램프한다
+  return Math.max(15, Math.min(60, Math.ceil(estimateSpeechSeconds(script) + 0.6)));
 }
 
 export default function AutoPage() {
@@ -155,7 +155,7 @@ export default function AutoPage() {
         video,
         durationSec: renderedSec,
         format: (blob.type || "video/webm").split(";")[0],
-        provenance: `${themeLabel} 테마 팔레트 · 3D 단면 다이어그램 · 연속 컷 · 방송용 자막`,
+        provenance: `${themeLabel} 테마 팔레트 · 3D 스튜디오 모델 · 연속 컷 · 방송용 자막`,
         qualityPassed: blob.size > 0,
         qualityReport: `${themeLabel} 주제 맞춤 렌더 완료 · ${(blob.size / (1024 * 1024)).toFixed(1)} MB`,
       });
@@ -449,7 +449,7 @@ export default function AutoPage() {
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
                   <p className="text-xs text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
                   <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 나레이션/앰비언트 사운드 포함</p>
-                  <p className="text-xs text-slate-300">· 비주얼: 3D 단면 다이어그램 · 1~2초 연속 컷 · 라벨 콜아웃</p>
+                  <p className="text-xs text-slate-300">· 비주얼: 3D 스튜디오 모델 · 5막 카메라 무빙 · 블룸 그레이드</p>
                   <p className="text-xs text-slate-300">· 자막: 방송용 굵은 자막(어절 단위 전환) + 숫자 하이라이트</p>
                 </div>
 
