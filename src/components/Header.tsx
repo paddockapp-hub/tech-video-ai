@@ -73,18 +73,18 @@ export function Header() {
         <div className="flex items-center gap-2 sm:gap-4">
           <Link
             href="/auto"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all sm:px-3.5"
           >
-            <Zap className="h-4 w-4" />
-            <span className="hidden sm:inline">브라우저 영상</span> 제작
+            <Zap className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">브라우저 영상 제작</span>
           </Link>
 
           <Link
             href="/membership"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all sm:px-3"
           >
-            <CreditCard className="h-4 w-4 text-amber-400" />
-            <span>멤버십</span>
+            <CreditCard className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="hidden sm:inline">멤버십</span>
           </Link>
 
           {user?.role === "admin" && (
@@ -92,8 +92,8 @@ export function Header() {
               href="/admin"
               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20 transition-all"
             >
-              <Shield className="h-4 w-4" />
-              <span>관리자</span>
+              <Shield className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">관리자</span>
             </Link>
           )}
 
@@ -122,10 +122,10 @@ export function Header() {
                 <div className="flex items-center gap-2">
                   <Link
                     href="/login"
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-300 hover:text-white"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white sm:px-3"
                   >
-                    <LogIn className="h-4 w-4" />
-                    로그인
+                    <LogIn className="h-4 w-4 shrink-0" />
+                    <span className="hidden sm:inline">로그인</span>
                   </Link>
                   <Link
                     href="/signup"

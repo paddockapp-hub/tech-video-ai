@@ -375,12 +375,12 @@ export const DB = {
     readJson<SystemConfig>("config.json", {
       bankName: "토스뱅크",
       accountNumber: "1000-1234-5678",
-      accountHolder: "주식회사 쇼츠메이킹",
+      accountHolder: "이창호",
       transferNotice:
         "입금자명 뒤에 고유 입금 코드를 함께 적어주시면 빠른 확인이 가능합니다. (예: 홍길동SM9F)",
       allowAutoBankTransfer: true,
       tierLimits: {
-        free: 3,
+        free: 5,
         basic: 30,
         standard: 100,
         premium: 150,
@@ -584,7 +584,7 @@ export const DB = {
           transfer.updatedAt = new Date().toISOString();
 
           user.membershipTier = "free";
-          user.monthlyLimit = config.tierLimits.free ?? 3;
+          user.monthlyLimit = config.tierLimits.free ?? 5;
           user.membershipExpiresAt = undefined;
           user.updatedAt = new Date().toISOString();
         }

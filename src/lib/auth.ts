@@ -196,7 +196,7 @@ export async function getCurrentUser(): Promise<User | null> {
   ) {
     const config = DB.getConfig();
     user.membershipTier = "free";
-    user.monthlyLimit = config.tierLimits.free ?? 3;
+    user.monthlyLimit = config.tierLimits.free ?? 5;
     user.membershipExpiresAt = undefined;
     user.updatedAt = now.toISOString();
     mutated = true;

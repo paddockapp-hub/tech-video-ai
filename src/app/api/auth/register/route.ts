@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
         role: "user",
         status: "active",
         membershipTier: "free",
-        monthlyLimit: config.tierLimits.free ?? 3,
+        monthlyLimit: config.tierLimits.free ?? 5,
         usedCredits: 0,
         bonusCredits: 0,
         nextResetDate: nextMonth.toISOString(),

@@ -38,7 +38,20 @@ interface AuthUser {
   monthlyLimit: number;
   usedCredits: number;
   bonusCredits: number;
+  membershipTier?: string;
 }
+
+interface CreditsState {
+  remainingCredits: number;
+  monthlyLimit: number;
+}
+
+const TIER_LABEL: Record<string, string> = {
+  free: "Free",
+  basic: "Basic",
+  standard: "Standard",
+  premium: "Premium",
+};
 
 function estimateDuration(script: string) {
   // 렌더러의 실제 발화 속도 추정과 맞춰 15~60초로 클램프한다
@@ -47,6 +60,8 @@ function estimateDuration(script: string) {
 
 export default function AutoPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [credits, setCredits] = useState<CreditsState | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<"education" | "engineering">("engineering");
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>("mechanical-automotive");
   const [title, setTitle] = useState("비행기 날개의 원리와 양력 발생");
@@ -63,12 +78,26 @@ export default function AutoPage() {
   const activeSubcategory = activeCategoryGroup?.items.find((i) => i.id === selectedSubcategory);
 
   useEffect(() => {
-    fetch("/api/auth/me")
+    fetch("/api/render/credit", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
-        if (data.authenticated) setUser(data.user);
+        if (data.authenticated) {
+          setUser({
+            monthlyLimit: data.credits.monthlyLimit,
+            usedCredits: data.credits.usedCredits,
+            bonusCredits: data.credits.bonusCredits,
+          });
+          setCredits({
+            remainingCredits: data.credits.remainingCredits,
+            monthlyLimit: data.credits.monthlyLimit,
+          });
+        } else {
+          setUser(null);
+          setCredits(null);
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
 
     // 초기 대본 생성
     handleAutoGenerateScript();
@@ -123,10 +152,68 @@ export default function AutoPage() {
   async function handleGenerate() {
     if (!script.trim() || !title.trim()) return;
 
+    if (!user) {
+      setError("로그인 후 영상을 만들 수 있습니다. Free 플랜으로 시작하려면 로그인해 주세요.");
+      setStatus("error");
+      return;
+    }
+    if (credits && credits.remainingCredits <= 0) {
+      setError("이번 달 생성 횟수를 모두 사용했습니다. 멤버십을 업그레이드해 주세요.");
+      setStatus("error");
+      return;
+    }
+
+    const jobId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `job_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
     setStatus("generating");
     setError("");
     setResult(null);
     setElapsed(0);
+    setProgress("생성 크레딧을 확인하는 중...");
+
+    // 렌더 전에 서버에서 로그인·잔여 크레딧을 확인하고 1회를 차감한다
+    try {
+      const res = await fetch("/api/render/credit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reserve",
+          jobId,
+          title: title.trim(),
+          category: selectedCategory,
+          subcategory: selectedSubcategory,
+          durationSec: estimateDuration(script.trim()),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatus("error");
+        setError(
+          data.error ||
+            (res.status === 401
+              ? "로그인 후 영상을 만들 수 있습니다."
+              : "잔여 생성 크레딧이 부족합니다. 멤버십을 확인해 주세요.")
+        );
+        if (!data.error) {
+          // 크레딧 안내 링크가 뜨도록 문구를 맞춘다
+          setError("잔여 생성 크레딧이 부족합니다. 멤버십을 확인해 주세요.");
+        }
+        return;
+      }
+      if (typeof data.remainingCredits === "number") {
+        setCredits((prev) => ({
+          remainingCredits: data.remainingCredits,
+          monthlyLimit: prev?.monthlyLimit ?? data.remainingCredits,
+        }));
+      }
+    } catch {
+      setStatus("error");
+      setError("크레딧 확인 중 네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
 
     const startTime = Date.now();
     timerRef.current = setInterval(() => {
@@ -161,9 +248,47 @@ export default function AutoPage() {
       });
       setStatus("success");
       setProgress("완료되었습니다!");
+
+      // 성공 기록 (크레딧은 이미 차감됨)
+      fetch("/api/render/credit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "settle",
+          jobId,
+          title: title.trim(),
+          category: selectedCategory,
+          subcategory: selectedSubcategory,
+          durationSec: renderedSec,
+        }),
+      }).catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "영상 파이프라인 처리 중 오류가 발생했습니다.");
       setStatus("error");
+
+      // 렌더 실패 시 차감한 크레딧을 되돌린다
+      fetch("/api/render/credit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "refund",
+          jobId,
+          title: title.trim(),
+          category: selectedCategory,
+          subcategory: selectedSubcategory,
+          durationSec: estimateDuration(script.trim()),
+        }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (typeof data.remainingCredits === "number") {
+            setCredits((prev) => ({
+              remainingCredits: data.remainingCredits,
+              monthlyLimit: prev?.monthlyLimit ?? data.remainingCredits,
+            }));
+          }
+        })
+        .catch(() => {});
     } finally {
       if (timerRef.current) clearInterval(timerRef.current);
     }
@@ -172,7 +297,7 @@ export default function AutoPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
       <Header />
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-8">
         <div className="mb-8 flex items-center justify-between">
           <Link
             href="/"
@@ -182,16 +307,28 @@ export default function AutoPage() {
             홈으로 돌아가기
           </Link>
 
-          {user && (
-            <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-3.5 py-1 text-xs">
-              <span className="text-slate-400">잔여 횟수:</span>
+          {user ? (
+            <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 text-[11px] sm:px-3.5 sm:text-xs">
+              <span className="rounded-full bg-cyan-500/10 px-2 py-0.5 font-semibold text-cyan-300">
+                {TIER_LABEL[user.membershipTier || "free"] ?? "Free"}
+              </span>
+              <span className="text-slate-400">잔여</span>
               <span className="font-bold text-cyan-400">
-                {Math.max(0, user.monthlyLimit - user.usedCredits) + user.bonusCredits}회
+                {credits ? credits.remainingCredits : Math.max(0, user.monthlyLimit - user.usedCredits) + user.bonusCredits}회
               </span>
               <Link href="/membership" className="text-indigo-400 font-semibold hover:underline ml-1">
                 충전
               </Link>
             </div>
+          ) : (
+            authChecked && (
+              <Link
+                href="/login"
+                className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 transition"
+              >
+                로그인 / 무료로 시작
+              </Link>
+            )
           )}
         </div>
 
@@ -199,18 +336,52 @@ export default function AutoPage() {
         <div className="mb-8">
           <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-1 text-xs font-semibold text-cyan-300">
             <Zap className="h-3.5 w-3.5 text-cyan-400" />
-            3D 공학 다이어그램 숏츠 엔진
+            3D 스튜디오 숏츠 엔진
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            3D 공학 다이어그램 숏츠 제작기
+          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+            3D 영상 숏츠 제작기
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            구조물 단면을 3D로 보여주는 다이어그램에 라벨 콜아웃·1~2초 연속 컷·방송용 자막을 얹어, 유튜브 공학쇼츠 같은 9:16 영상을 원클릭으로 제작합니다.
+            주제에 맞는 3D 모델을 스튜디오 조명으로 렌더링하고, 5막 카메라 무빙·나레이션·방송용 자막을 얹어 9:16 숏츠를 원클릭으로 제작합니다.
           </p>
         </div>
 
+        {/* 로그인 게이트 — 로그인과 크레딧 없이는 영상을 만들 수 없다 */}
+        {authChecked && !user && (
+          <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 sm:p-6">
+            <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
+              <AlertCircle className="h-4 w-4" />
+              로그인 후 영상을 만들 수 있습니다
+            </div>
+            <p className="mt-2 text-xs sm:text-sm text-amber-100/80 leading-relaxed">
+              Free 플랜은 가입 시 월 5회까지 무료 제공되고, 이후에는 Basic·Standard·Premium
+              멤버십 또는 크레딧 충전으로 이어서 제작할 수 있습니다.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                href="/login"
+                className="rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-xs font-bold text-white hover:brightness-110 transition"
+              >
+                로그인
+              </Link>
+              <Link
+                href="/signup"
+                className="rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-slate-500 transition"
+              >
+                Free 플랜으로 가입
+              </Link>
+              <Link
+                href="/membership"
+                className="rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-slate-500 transition"
+              >
+                플랜 보기
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* 1. 카테고리 탭 선택 (교육 vs 공학) */}
-        <div className="mb-6 grid grid-cols-2 gap-3">
+        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => handleSelectCategory("engineering")}
@@ -347,7 +518,13 @@ export default function AutoPage() {
           {/* 파이프라인 시작 버튼 */}
           <button
             onClick={handleGenerate}
-            disabled={status === "generating" || !script.trim() || !title.trim()}
+            disabled={
+              status === "generating" ||
+              !script.trim() ||
+              !title.trim() ||
+              !user ||
+              (credits ? credits.remainingCredits <= 0 : false)
+            }
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 py-4 text-base font-bold text-white shadow-xl shadow-indigo-600/25 hover:brightness-110 active:scale-[0.98] transition disabled:opacity-50"
           >
             {status === "generating" ? (
@@ -355,13 +532,28 @@ export default function AutoPage() {
                 <Loader2 className="h-5 w-5 animate-spin" />
                 영상 제작 진행 중... ({elapsed}초)
               </>
+            ) : !user ? (
+              <>
+                <AlertCircle className="h-5 w-5" />
+                로그인하고 영상 만들기
+              </>
+            ) : credits && credits.remainingCredits <= 0 ? (
+              <>
+                <AlertCircle className="h-5 w-5" />
+                크레딧을 충전하고 만들기
+              </>
             ) : (
               <>
                 <Zap className="h-5 w-5" />
-                무료 브라우저 영상 만들기
+                영상 만들기 · 1회 차감
               </>
             )}
           </button>
+          <p className="text-center text-[11px] text-slate-500 sm:text-xs">
+            {user
+              ? `생성 1편당 1크레딧이 차감됩니다 · 이번 달 잔여 ${credits?.remainingCredits ?? 0}회`
+              : "로그인 후 이용할 수 있습니다 · Free 플랜은 월 5회 제공"}
+          </p>
         </div>
 
         {/* 5. 생성 진행 상태 */}
@@ -374,12 +566,12 @@ export default function AutoPage() {
 
             <div className="space-y-3">
               <StepRow
-                label="대본 문장별 3D 단면 다이어그램과 컷 프레이밍 구성"
+                label="대본 문장별 3D 모델과 카메라 동선 구성"
                 active={elapsed < 2}
                 done={elapsed >= 2}
               />
               <StepRow
-                label="라벨 콜아웃·방송용 자막·연속 컷 합성"
+                label="블룸 그레이드·방송용 자막 합성"
                 active={elapsed >= 2}
                 done={false}
               />
@@ -447,7 +639,7 @@ export default function AutoPage() {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5 space-y-2">
                   <p className="text-xs font-semibold text-slate-400">적용된 스펙</p>
-                  <p className="text-xs text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
+                                      <p className="text-sm font-semibold text-white sm:text-xs sm:font-normal sm:text-slate-300">· 포맷: {result.format} · 720×1280 (9:16 세로형)</p>
                   <p className="text-xs text-slate-300">· 길이: 약 {result.durationSec}초 · 나레이션/앰비언트 사운드 포함</p>
                   <p className="text-xs text-slate-300">· 비주얼: 3D 스튜디오 모델 · 5막 카메라 무빙 · 블룸 그레이드</p>
                   <p className="text-xs text-slate-300">· 자막: 방송용 굵은 자막(어절 단위 전환) + 숫자 하이라이트</p>

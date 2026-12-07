@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Header } from "@/components/Header";
 import {
   CreditCard,
@@ -218,6 +219,8 @@ export default function MembershipPage() {
     },
   ];
 
+  const freeLimit = bankConfig?.tierLimits?.free ?? 5;
+
   const statusMap: Record<string, { label: string; color: string }> = {
     pending_deposit: { label: "입금 대기", color: "text-amber-400 bg-amber-400/10 border-amber-400/20" },
     verifying: { label: "입금 확인 중", color: "text-cyan-400 bg-cyan-400/10 border-cyan-400/20" },
@@ -327,12 +330,36 @@ export default function MembershipPage() {
           </div>
         )}
 
+        {/* Free 플랜 */}
+        <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900/50 p-6 sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xl font-bold text-white">Free</h3>
+                <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-emerald-400">
+                  0원 · 가입 즉시
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+                월 {freeLimit}회까지 무료로 3D 숏츠를 만들어 볼 수 있는 체험 플랜입니다. 카드 등록 없이
+                시작하고, 횟수를 넘기면 멤버십이나 크레딧으로 이어가세요.
+              </p>
+            </div>
+            <Link
+              href="/signup"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+            >
+              Free로 시작하기
+            </Link>
+          </div>
+        </div>
+
         {/* 플랜 그리드 */}
         <div className="grid gap-6 lg:grid-cols-3 mb-16">
           {tiers.map((t) => (
             <div
               key={t.id}
-              className={`relative flex flex-col justify-between rounded-3xl border p-8 transition-all duration-200 ${
+              className={`relative flex flex-col justify-between rounded-3xl border p-6 sm:p-8 transition-all duration-200 ${
                 t.popular
                   ? "border-indigo-500/80 bg-gradient-to-b from-indigo-950/40 via-slate-900/80 to-slate-900 shadow-2xl shadow-indigo-500/10 ring-1 ring-indigo-500/50"
                   : "border-slate-800 bg-slate-900/50 hover:border-slate-700"
