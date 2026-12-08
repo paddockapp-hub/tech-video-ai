@@ -125,7 +125,7 @@ export default function LoginPage() {
               href="/signup"
               className="font-semibold text-indigo-400 hover:underline"
             >
-              무료 회원가입 (3회 무료)
+              무료 회원가입 (매월 5회 무료)
             </Link>
           </p>
         </div>

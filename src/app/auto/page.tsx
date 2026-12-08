@@ -71,21 +71,32 @@ export default function AutoPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planSource, setPlanSource] = useState<"llm" | "template" | null>(null);
+  const [planWarning, setPlanWarning] = useState("");
   const timerRef = useRef<ReturnType<typeof setInterval>>();
   const videoRef = useRef<HTMLVideoElement>(null);
+  // 이미 만든 주제는 LLM 프롬프트에 넘겨 같은 주제가 반복되지 않게 한다
+  const recentTopicsRef = useRef<string[]>([]);
 
   const activeCategoryGroup = CATEGORIES.find((c) => c.id === selectedCategory);
   const activeSubcategory = activeCategoryGroup?.items.find((i) => i.id === selectedSubcategory);
 
   useEffect(() => {
-    fetch("/api/render/credit", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
+    let cancelled = false;
+
+    (async () => {
+      let authenticated = false;
+      try {
+        const res = await fetch("/api/render/credit", { cache: "no-store" });
+        const data = await res.json();
         if (data.authenticated) {
+          authenticated = true;
           setUser({
             monthlyLimit: data.credits.monthlyLimit,
             usedCredits: data.credits.usedCredits,
             bonusCredits: data.credits.bonusCredits,
+            membershipTier: data.credits.membershipTier,
           });
           setCredits({
             remainingCredits: data.credits.remainingCredits,
@@ -95,14 +106,22 @@ export default function AutoPage() {
           setUser(null);
           setCredits(null);
         }
-      })
-      .catch(() => {})
-      .finally(() => setAuthChecked(true));
+      } catch {
+        // 네트워크 오류면 게스트 상태로 두고 로그인 안내를 띄운다
+      }
+      if (cancelled) return;
+      setAuthChecked(true);
 
-    // 초기 대본 생성
-    handleAutoGenerateScript();
+      // 첫 화면부터 LLM이 새 주제와 대본을 만들어 둔다 (게스트는 기본 대본)
+      if (authenticated) {
+        await generatePlan({ category: "engineering", subcategory: "mechanical-automotive", fresh: true });
+      } else {
+        applyTemplate("engineering", "mechanical-automotive");
+      }
+    })();
 
     return () => {
+      cancelled = true;
       if (timerRef.current) clearInterval(timerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 마운트 시 1회만 초기화하기 위한 의도된 의존성 생략
@@ -114,39 +133,81 @@ export default function AutoPage() {
     };
   }, [result?.video]);
 
-  // 카테고리 전환 시 기본 세부항목 선택
+  // 카테고리 전환 시 기본 세부항목 선택 후 새 주제·대본 생성
   function handleSelectCategory(catId: "education" | "engineering") {
     setSelectedCategory(catId);
     const grp = CATEGORIES.find((c) => c.id === catId);
     if (grp && grp.items.length > 0) {
       setSelectedSubcategory(grp.items[0].id);
-      loadSubcategoryDefaults(catId, grp.items[0].id);
+      void generatePlan({ category: catId, subcategory: grp.items[0].id, fresh: true });
     }
   }
 
   function handleSelectSubcategory(subId: string) {
     setSelectedSubcategory(subId);
-    loadSubcategoryDefaults(selectedCategory, subId);
+    void generatePlan({ category: selectedCategory, subcategory: subId, fresh: true });
   }
 
-  function loadSubcategoryDefaults(catId: string, subId: string) {
+  /** LLM을 못 쓸 때(게스트·오프라인) 쓰는 기본 대본 */
+  function applyTemplate(catId: string, subId: string, topic?: string) {
     const res = generateScriptTemplate({
       category: catId,
       subcategory: subId,
+      customTopic: topic || undefined,
       targetDurationSec: 45,
     });
     setTitle(res.title);
     setScript(res.narrationScript);
+    setPlanSource("template");
   }
 
-  function handleAutoGenerateScript(customTopic = title) {
-    const res = generateScriptTemplate({
-      category: selectedCategory,
-      subcategory: selectedSubcategory,
-      customTopic,
-      targetDurationSec: 45,
-    });
-    setScript(res.narrationScript);
+  function rememberTopic(next: string) {
+    const list = recentTopicsRef.current.filter((t) => t !== next);
+    list.push(next);
+    recentTopicsRef.current = list.slice(-8);
+  }
+
+  /**
+   * 내장 LLM이 주제(비어 있으면 새 주제)와 나레이션 대본을 함께 만든다.
+   * 호출이 실패하면 같은 분야의 기본 대본으로 대체해 화면이 비지 않게 한다.
+   */
+  async function generatePlan(
+    opts: { category?: string; subcategory?: string; topic?: string; fresh?: boolean } = {}
+  ) {
+    const targetCategory = opts.category ?? selectedCategory;
+    const targetSubcategory = opts.subcategory ?? selectedSubcategory;
+    const topic = opts.fresh ? "" : opts.topic ?? title;
+
+    setPlanLoading(true);
+    setPlanWarning("");
+    try {
+      const res = await fetch("/api/script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: targetCategory,
+          subcategory: targetSubcategory,
+          topic: topic.trim(),
+          durationSec: 52,
+          avoid: recentTopicsRef.current,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.script !== "string" || !data.script.trim()) {
+        throw new Error(data.error || "대본 생성 실패");
+      }
+
+      setTitle(data.title || topic || "");
+      setScript(data.script);
+      setPlanSource(data.source === "template" ? "template" : "llm");
+      if (data.warning) setPlanWarning(data.warning);
+      if (data.source !== "template" && data.title) rememberTopic(data.title);
+    } catch {
+      applyTemplate(targetCategory, targetSubcategory, topic);
+      setPlanWarning("AI 대본 생성에 연결하지 못해 기본 대본으로 대체했습니다.");
+    } finally {
+      setPlanLoading(false);
+    }
   }
 
   async function handleGenerate() {
@@ -457,7 +518,7 @@ export default function AutoPage() {
                   type="button"
                   onClick={() => {
                     setTitle(hk);
-                    handleAutoGenerateScript(hk);
+                    void generatePlan({ topic: hk });
                   }}
                   className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:border-indigo-500 hover:text-indigo-300 transition text-left"
                 >
@@ -486,19 +547,37 @@ export default function AutoPage() {
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-300">
                 나레이션 스크립트 (줄바꿈 단위로 문장이 분할됩니다)
               </label>
-              <button
-                type="button"
-                onClick={() => handleAutoGenerateScript()}
-                disabled={status === "generating"}
-                className="inline-flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
-              >
-                <RefreshCw className="h-3 w-3" />
-                대본 템플릿 다시 생성
-              </button>
+              {planLoading ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-cyan-400">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  AI가 주제와 대본을 쓰는 중...
+                </span>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void generatePlan({ fresh: true })}
+                    disabled={status === "generating"}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    새 주제 + 대본 생성
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void generatePlan({ topic: title })}
+                    disabled={status === "generating"}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-200 transition"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    대본 다시 쓰기
+                  </button>
+                </div>
+              )}
             </div>
             <textarea
               rows={8}
@@ -506,13 +585,20 @@ export default function AutoPage() {
               maxLength={1500}
               onChange={(e) => setScript(e.target.value)}
               placeholder="나레이션 스크립트를 입력하세요..."
-              disabled={status === "generating"}
+              disabled={status === "generating" || planLoading}
               className="w-full rounded-2xl border border-slate-700 bg-slate-800/60 p-4 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 outline-none font-sans leading-relaxed"
             />
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
               <span>{script.length}자 · 약 {Math.round(estimateSpeechSeconds(script))}초 분량</span>
               <span>브라우저 렌더 · 예상 {estimateDuration(script)}초 · 나레이션 음성 포함</span>
             </div>
+            {planWarning ? (
+              <p className="mt-1.5 text-[11px] text-amber-400/80">{planWarning}</p>
+            ) : planSource === "llm" ? (
+              <p className="mt-1.5 text-[11px] text-cyan-400/70">
+                AI가 이 분야에 맞춰 주제와 대본을 생성했습니다. 마음에 안 들면 &ldquo;새 주제 + 대본 생성&rdquo;을 눌러 다시 만드세요.
+              </p>
+            ) : null}
           </div>
 
           {/* 파이프라인 시작 버튼 */}

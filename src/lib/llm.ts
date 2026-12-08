@@ -1,0 +1,109 @@
+// =============================================================================
+// 내장 LLM 클라이언트 (NVIDIA NIM · OpenAI 호환 Chat Completions)
+// -----------------------------------------------------------------------------
+// 주제 생성과 대본 작성을 담당하는 생성형 모델 호출부.
+//  · NVIDIA_API_KEY 하나로 동작한다 (TTS와 같은 키를 쓴다)
+//  · 기본 모델은 nemotron-3-ultra. 추론(reasoning) 토큰이 켜져 있으면 응답이
+//    40초 이상 걸리므로 chat_template_kwargs 로 thinking 을 끈 채 호출한다.
+//  · 모델/엔드포인트는 환경변수로 교체 가능 (NVIDIA_LLM_MODEL, NVIDIA_LLM_ENDPOINT)
+// =============================================================================
+
+const DEFAULT_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
+const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+
+export function isLlmConfigured(): boolean {
+  return Boolean(process.env.NVIDIA_API_KEY);
+}
+
+export interface ChatOptions {
+  system: string;
+  user: string;
+  temperature?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+}
+
+/** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장 허용) */
+export function extractJson(raw: string): unknown {
+  const cleaned = raw.replace(/```(?:json)?/gi, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new Error("LLM 응답에 JSON이 없습니다");
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+interface ChatMessage {
+  content?: string | null;
+}
+
+interface ChatChoice {
+  message?: ChatMessage;
+  finish_reason?: string;
+}
+
+interface ChatCompletion {
+  choices?: ChatChoice[];
+}
+
+/**
+ * 시스템/유저 프롬프트로 JSON을 받아온다.
+ * 일시적 혼잡(429/5xx)·네트워크 오류는 한 번 재시도하고, 그 뒤에는 예외를 던진다.
+ */
+export async function chatJson<T>(opts: ChatOptions): Promise<T> {
+  const key = process.env.NVIDIA_API_KEY;
+  if (!key) throw new Error("LLM 설정 없음 (NVIDIA_API_KEY)");
+
+  const endpoint = process.env.NVIDIA_LLM_ENDPOINT || DEFAULT_ENDPOINT;
+  const model = process.env.NVIDIA_LLM_MODEL || DEFAULT_MODEL;
+  const timeoutMs = opts.timeoutMs ?? 45_000;
+
+  const body = JSON.stringify({
+    model,
+    messages: [
+      { role: "system", content: opts.system },
+      { role: "user", content: opts.user },
+    ],
+    temperature: opts.temperature ?? 0.8,
+    max_tokens: opts.maxTokens ?? 1200,
+    // 추론 토큰을 끄면 같은 모델이 40초대 → 4초대로 응답한다
+    chat_template_kwargs: { enable_thinking: false },
+  });
+
+  let lastError = "LLM 호출 실패";
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body,
+        signal: controller.signal,
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as ChatCompletion;
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) throw new Error("LLM이 빈 응답을 보냈습니다");
+        return extractJson(content) as T;
+      }
+
+      const detail = await res.text().catch(() => "");
+      lastError = `LLM 오류 ${res.status}`;
+      console.warn("[LLM] NVIDIA 오류", res.status, detail.slice(0, 200));
+      // 일시적 혼잡이 아니면 재시도하지 않는다
+      if (res.status !== 429 && res.status < 500) break;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "LLM 연결 실패";
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 500));
+  }
+
+  throw new Error(lastError);
+}
