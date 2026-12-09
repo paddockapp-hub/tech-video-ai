@@ -72,7 +72,7 @@ export default function HomePage() {
               </p>
               <div className="flex justify-center gap-3">
                 <Link
-                  href="/auto"
+                  href="/studio"
                   className="rounded-xl bg-cyan-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-cyan-500 transition"
                 >
                   무료 브라우저 영상 만들기
