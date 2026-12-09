@@ -21,6 +21,8 @@ export interface ChatOptions {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  /** Overrides NVIDIA_LLM_MODEL for this call (a faster model for short jobs). */
+  model?: string;
 }
 
 /** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장 허용) */
@@ -54,7 +56,7 @@ export async function chatJson<T>(opts: ChatOptions): Promise<T> {
   if (!key) throw new Error("LLM 설정 없음 (NVIDIA_API_KEY)");
 
   const endpoint = process.env.NVIDIA_LLM_ENDPOINT || DEFAULT_ENDPOINT;
-  const model = process.env.NVIDIA_LLM_MODEL || DEFAULT_MODEL;
+  const model = opts.model || process.env.NVIDIA_LLM_MODEL || DEFAULT_MODEL;
   const timeoutMs = opts.timeoutMs ?? 45_000;
 
   const body = JSON.stringify({

@@ -94,8 +94,11 @@ export async function POST(req: NextRequest) {
       system: SYSTEM,
       user,
       temperature: 0.85,
-      maxTokens: 1400,
-      timeoutMs: 40_000,
+      maxTokens: 700,
+      timeoutMs: 25_000,
+      // The 550B default needs ~90s per plan; this model answers in ~7s, which
+      // keeps the route inside the 60s Vercel limit.
+      model: process.env.NVIDIA_STUDIO_MODEL || "nvidia/nemotron-3.5-bolt-e4b",
     });
     const plan = normalize(raw);
     if (!plan) {
