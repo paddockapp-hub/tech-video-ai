@@ -43,22 +43,34 @@ async function synthesize(key: string, body: FormData): Promise<Response> {
   throw new Error("unreachable");
 }
 
+// Lovable 앱(다른 출처)도 같은 음성 API를 쓸 수 있게 한다.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS });
+}
+
 /** 준비 상태 확인: 스튜디오가 음성 배지에 NVIDIA를 바로 표시한다. */
 export async function GET() {
   const ready = Boolean(process.env.NVIDIA_API_KEY);
   return NextResponse.json(
     { ok: ready, engine: ready ? "nvidia" : null },
-    { status: ready ? 200 : 503 },
+    { status: ready ? 200 : 503, headers: CORS },
   );
 }
 
 export async function POST(req: Request) {
   const key = process.env.NVIDIA_API_KEY;
-  if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503 });
+  if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503, headers: CORS });
 
   const { text } = await req.json().catch(() => ({ text: "" }));
   if (typeof text !== "string" || !text.trim() || text.length > 1000)
-    return NextResponse.json({ error: "text는 1~1000자" }, { status: 400 });
+    return NextResponse.json({ error: "text는 1~1000자" }, { status: 400, headers: CORS });
 
   const { voice, language } = pickVoice(text);
   const form = new FormData();
@@ -72,16 +84,17 @@ export async function POST(req: Request) {
   try {
     res = await synthesize(key, form);
   } catch {
-    return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502 });
+    return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502, headers: CORS });
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     console.warn("[TTS] NVIDIA 오류", res.status, detail.slice(0, 200));
-    return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502 });
+    return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502, headers: CORS });
   }
 
   return new Response(await res.arrayBuffer(), {
     headers: {
+      ...CORS,
       "Content-Type": "audio/wav",
       "Cache-Control": "no-store",
     },

@@ -4,6 +4,18 @@ import { chatJson, isLlmConfigured } from "@/lib/llm";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+// Lovable 앱(다른 출처)도 같은 대본 API를 쓸 수 있게 한다.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS });
+}
+
 // 로그인 없이 쓰는 무상태 대본 생성기.
 // 스튜디오(/studio)의 "AI로 새 영상 만들기"가 이 엔드포인트를 먼저 부른다.
 // NVIDIA_API_KEY 하나면 Vercel/로컬 어디서나 동작하고, 키가 없거나 실패하면
@@ -77,7 +89,7 @@ function normalize(raw: unknown): PlanBody | null {
 
 export async function POST(req: NextRequest) {
   if (!isLlmConfigured()) {
-    return NextResponse.json({ error: "LLM 설정 없음" }, { status: 503 });
+    return NextResponse.json({ error: "LLM 설정 없음" }, { status: 503, headers: CORS });
   }
 
   const body = await req.json().catch(() => ({}));
@@ -102,12 +114,12 @@ export async function POST(req: NextRequest) {
     });
     const plan = normalize(raw);
     if (!plan) {
-      return NextResponse.json({ error: "대본 형식이 올바르지 않습니다" }, { status: 502 });
+      return NextResponse.json({ error: "대본 형식이 올바르지 않습니다" }, { status: 502, headers: CORS });
     }
-    return NextResponse.json({ ok: true, plan });
+    return NextResponse.json({ ok: true, plan }, { headers: CORS });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "알 수 없는 오류";
     console.warn("[StudioPlan] LLM 실패:", reason);
-    return NextResponse.json({ error: "대본 생성 실패" }, { status: 502 });
+    return NextResponse.json({ error: "대본 생성 실패" }, { status: 502, headers: CORS });
   }
 }

@@ -26,22 +26,29 @@ export const FIELDS: { id: FieldId; label: string }[] = [
   { id: 'semi', label: '반도체·전자' },
 ];
 
-/** Asks this site's own API for a Korean topic + 5-act script. */
+/** The deployed site that serves the plan route for other origins (Lovable). */
+const PLATFORM = 'https://tech-video-ai.vercel.app';
+
+/** Asks this site's own API, then the deployed site, for a Korean 5-act script. */
 async function requestSitePlan(field: FieldId, seed?: string): Promise<PlanResult | null> {
-  try {
-    const res = await fetch('/api/studio/plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ field: field === 'any' ? undefined : field, seed }),
-    });
-    if (!res.ok) return null;
-    const payload = await res.json();
-    const plan = payload?.plan as ScriptPlan | undefined;
-    if (!plan || !Array.isArray(plan.acts) || plan.acts.length < 3) return null;
-    return { plan, source: 'llm' };
-  } catch {
-    return null;
+  const endpoints = ['/api/studio/plan', `${PLATFORM}/api/studio/plan`];
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field: field === 'any' ? undefined : field, seed }),
+      });
+      if (!res.ok) continue;
+      const payload = await res.json();
+      const plan = payload?.plan as ScriptPlan | undefined;
+      if (!plan || !Array.isArray(plan.acts) || plan.acts.length < 3) continue;
+      return { plan, source: 'llm' };
+    } catch {
+      // try the next endpoint
+    }
   }
+  return null;
 }
 
 /**
