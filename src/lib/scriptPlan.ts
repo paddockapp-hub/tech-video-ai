@@ -26,14 +26,33 @@ export const FIELDS: { id: FieldId; label: string }[] = [
   { id: 'semi', label: '반도체·전자' },
 ];
 
+/** Asks this site's own API for a Korean topic + 5-act script. */
+async function requestSitePlan(field: FieldId, seed?: string): Promise<PlanResult | null> {
+  try {
+    const res = await fetch('/api/studio/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ field: field === 'any' ? undefined : field, seed }),
+    });
+    if (!res.ok) return null;
+    const payload = await res.json();
+    const plan = payload?.plan as ScriptPlan | undefined;
+    if (!plan || !Array.isArray(plan.acts) || plan.acts.length < 3) return null;
+    return { plan, source: 'llm' };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Asks the `script-gen` edge function for a Korean topic + 5-act script.
- *
- * The function is deployed with `verify_jwt = false`, so the public anon key is
- * enough — no account and no login. Returns null when the functions are not
- * configured, so the caller falls back to the local template writer.
+ * Asks the site API first, then the `script-gen` edge function, for a Korean
+ * topic + 5-act script. Returns null when both are unavailable, so the caller
+ * falls back to the local template writer.
  */
 export async function requestPlan(field: FieldId, seed?: string): Promise<PlanResult | null> {
+  const site = await requestSitePlan(field, seed);
+  if (site) return site;
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string | undefined;
   if (!url || !anonKey) return null;
