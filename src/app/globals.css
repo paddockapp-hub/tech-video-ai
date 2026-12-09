@@ -2,7 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Oswald:wght@300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+
+/* 스튜디오(/studio) HUD 글꼴 */
+.font-mono-hud {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.font-doc {
+  font-family: 'Oswald', 'Noto Sans KR', 'Inter', sans-serif;
+}
+
+.font-ko {
+  font-family: 'Noto Sans KR', 'Inter', sans-serif;
+}
+
+/* 스튜디오 타임라인 */
+input[type='range'].scrub {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    #2fd4e5 0%,
+    #2fd4e5 var(--scrub-pct, 0%),
+    #232a36 var(--scrub-pct, 0%),
+    #232a36 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+input[type='range'].scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f4f6f8;
+  border: 3px solid #2fd4e5;
+  box-shadow: 0 0 8px rgba(47, 212, 229, 0.5);
+  cursor: pointer;
+}
+input[type='range'].scrub::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f4f6f8;
+  border: 3px solid #2fd4e5;
+  cursor: pointer;
+}
 
 @layer base {
   body {

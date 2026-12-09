@@ -72,11 +72,11 @@ export function Header() {
         {/* 네비게이션 */}
         <div className="flex items-center gap-2 sm:gap-4">
           <Link
-            href="/auto"
+            href="/studio"
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all sm:px-3.5"
           >
             <Zap className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">브라우저 영상 제작</span>
+            <span className="hidden sm:inline">3D 숏츠 스튜디오</span>
           </Link>
 
           <Link
@@ -165,18 +165,18 @@ export function HeroSection() {
         </h1>
 
         <p className="mx-auto max-w-xl text-base text-slate-300 sm:text-lg leading-relaxed">
-          대본과 주제를 입력하면 브라우저에서 실제 720×1280 MP4(미지원 시 WebM) 세로 영상과
+          대본과 주제를 입력하면 브라우저에서 실제 1080×1920 MP4 세로 영상과
           <br className="hidden sm:block" />
-          실사풍 장면·카메라 무빙·방송용 자막을 만들 수 있습니다.
+          3D 장면·카메라 무빙·한국어 음성·방송용 자막을 만들 수 있습니다.
         </p>
 
         <div className="mt-8 flex flex-wrap justify-center gap-4">
           <Link
-            href="/auto"
+            href="/studio"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 px-7 py-3.5 text-base font-semibold text-white shadow-xl shadow-indigo-500/25 hover:brightness-110 active:scale-[0.98] transition-all"
           >
             <Zap className="h-5 w-5" />
-            무료 브라우저 영상 만들기
+            무료 3D 숏츠 만들기
           </Link>
           <Link
             href="/membership"

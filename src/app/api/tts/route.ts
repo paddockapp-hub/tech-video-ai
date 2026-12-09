@@ -43,6 +43,15 @@ async function synthesize(key: string, body: FormData): Promise<Response> {
   throw new Error("unreachable");
 }
 
+/** 준비 상태 확인: 스튜디오가 음성 배지에 NVIDIA를 바로 표시한다. */
+export async function GET() {
+  const ready = Boolean(process.env.NVIDIA_API_KEY);
+  return NextResponse.json(
+    { ok: ready, engine: ready ? "nvidia" : null },
+    { status: ready ? 200 : 503 },
+  );
+}
+
 export async function POST(req: Request) {
   const key = process.env.NVIDIA_API_KEY;
   if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503 });

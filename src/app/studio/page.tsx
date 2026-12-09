@@ -7,8 +7,9 @@ import {
   Music2, X, FileText, Video,
 } from 'lucide-react';
 import Stage3D from '@/components/Stage3D';
+import { Header } from '@/components/Header';
 import {
-  generateScript, localKoreanScript, planToScript, sceneAt, TOTAL_DURATION, KO_SAMPLE_TOPICS,
+  localKoreanScript, planToScript, sceneAt, TOTAL_DURATION, KO_SAMPLE_TOPICS,
 } from '@/lib/generator';
 import { saveEpisode, listEpisodes, deleteEpisode } from '@/lib/episodes';
 import { initVoices, speak, stopAll, ttsMode, type SpeakHandle } from '@/lib/voice';
@@ -16,12 +17,6 @@ import { startScore, type ScoreHandle } from '@/lib/score';
 import { renderEpisode } from '@/lib/renderVideo';
 import { FIELDS, requestPlan, type FieldId } from '@/lib/scriptPlan';
 import type { Episode, EpisodeScript } from '@/lib/forge-types';
-
-const ENGINEERING_SAMPLES = [
-  '터보팬 엔진 블레이드 진동 한계',
-  '항공기 창문이 둥근 이유',
-  '고속열차 터널 압력파',
-];
 
 function fmtTime(t: number): string {
   const m = Math.floor(t / 60);
@@ -348,23 +343,18 @@ function Studio() {
         }}
       />
 
+      {!clean && <Header />}
+
       {!clean && (
-        <header className="relative z-10 border-b border-white/10">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-400/15 ring-1 ring-cyan-300/40">
-                <Clapperboard className="text-cyan-300" size={18} />
-              </div>
-              <div>
-                <div className="font-doc text-lg font-medium tracking-wide">FORGE</div>
-                <div className="font-mono-hud text-[10px] tracking-widest text-slate-500">
-                  공학 숏츠 · 9:16 · 3D
-                </div>
-              </div>
+        <div className="relative z-10 border-b border-white/10 bg-[#0a0c0e]/90">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+            <div className="flex items-center gap-2 font-mono-hud text-[10px] tracking-widest text-slate-500">
+              <Clapperboard className="text-cyan-300" size={14} />
+              공학 숏츠 스튜디오 · 9:16 · 1080×1920
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 font-mono-hud text-[10px] tracking-wider text-slate-400 sm:flex">
+              <span className="flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 font-mono-hud text-[10px] tracking-wider text-slate-400">
                 <span
                   className="inline-block h-1.5 w-1.5 rounded-full"
                   style={{ background: VOICE_TINT[voiceMode] }}
@@ -382,10 +372,9 @@ function Studio() {
                   <span className="rounded-full bg-cyan-400/20 px-1.5 text-xs text-cyan-200">{library.length}</span>
                 )}
               </button>
-
             </div>
           </div>
-        </header>
+        </div>
       )}
 
       {!clean && libOpen && (
@@ -514,17 +503,6 @@ function Studio() {
                     onClick={() => void createEpisode({ subject: s })}
                     disabled={!canRender}
                     className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400 transition enabled:hover:border-cyan-300/40 enabled:hover:text-cyan-200 disabled:opacity-40"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {ENGINEERING_SAMPLES.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => applyScript(generateScript(s), '영문 템플릿')}
-                    className="rounded-full border border-white/5 px-2.5 py-1 text-[11px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
                   >
                     {s}
                   </button>
