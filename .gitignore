@@ -13,3 +13,5 @@ verify3d*.log
 frame*.log
 eslint-install.log
 next-server.log
+
+lovable-app/
