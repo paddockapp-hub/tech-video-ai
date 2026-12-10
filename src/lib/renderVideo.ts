@@ -4,7 +4,7 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { buildMotif } from '@/lib/forge/models';
 import { createPostFx } from '@/lib/forge/postfx';
 import { ACT_ZOOM, cameraPoseAt, portraitFov } from '@/lib/forge/camera';
-import { TOTAL_DURATION, sceneAt } from '@/lib/generator';
+import { NARRATION_PACE, TOTAL_DURATION, sceneAt } from '@/lib/generator';
 import { lookForTopic } from '@/lib/forge/look';
 import { buildBackdrop } from '@/lib/forge/backdrop';
 import { buildStage, buildStageLights } from '@/lib/forge/stage';
@@ -90,9 +90,10 @@ async function buildMixedAudio(
       if (!text.trim()) continue;
       const buffer = await fetchNarration(ctx, text);
       if (!buffer) continue;
-      // Squeeze (never stretch) the take so it lands inside its own scene.
+      // Squeeze (never stretch) the take so it lands inside its own scene, at
+      // the same faster pace the live preview uses.
       const window = Math.max(scene.duration - 0.25, 1);
-      const rate = Math.min(Math.max(buffer.duration / window, 1), 1.4);
+      const rate = Math.min(Math.max(buffer.duration / window, 1) * NARRATION_PACE, 1.7);
       takes.push({ at: scene.start + 0.08, buffer, rate });
     }
   }
