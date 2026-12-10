@@ -8,6 +8,8 @@
 //  · 모델/엔드포인트는 환경변수로 교체 가능 (NVIDIA_LLM_MODEL, NVIDIA_LLM_ENDPOINT)
 // =============================================================================
 
+import { logger } from "@/lib/logger";
+
 const DEFAULT_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 
@@ -96,7 +98,7 @@ export async function chatJson<T>(opts: ChatOptions): Promise<T> {
 
       const detail = await res.text().catch(() => "");
       lastError = `LLM 오류 ${res.status}`;
-      console.warn("[LLM] NVIDIA 오류", res.status, detail.slice(0, 200));
+      logger.warn("[LLM] NVIDIA 오류 " + res.status + " " + detail.slice(0, 200));
       // 일시적 혼잡이 아니면 재시도하지 않는다
       if (res.status !== 429 && res.status < 500) break;
     } catch (error) {

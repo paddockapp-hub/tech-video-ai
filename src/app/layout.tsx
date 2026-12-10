@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import SuperlogBrowser from "@/components/SuperlogBrowser";
 
 export const metadata: Metadata = {
   title: "ShortsMaking - 공학 쇼츠 제작 플랫폼",
@@ -14,7 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        <SuperlogBrowser />
+        {children}
+      </body>
     </html>
   );
 }

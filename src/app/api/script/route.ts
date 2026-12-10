@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { getCategoryById, getSubcategoryById } from "@/lib/categories";
 import { generateScriptPlan } from "@/lib/script-generator-llm";
 import { generateScriptTemplate } from "@/lib/script-generator";
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ...plan });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "알 수 없는 오류";
-    console.warn("[Script] LLM 실패, 템플릿으로 폴백:", reason);
+    logger.warn("[Script] LLM 실패, 템플릿으로 폴백: " + reason, error);
 
     const fallback = generateScriptTemplate({
       category,

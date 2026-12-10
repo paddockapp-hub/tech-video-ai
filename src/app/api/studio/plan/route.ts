@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatJson, isLlmConfigured } from "@/lib/llm";
+import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, plan }, { headers: CORS });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "알 수 없는 오류";
-    console.warn("[StudioPlan] LLM 실패:", reason);
+    logger.warn("[StudioPlan] LLM 실패: " + reason, error);
     return NextResponse.json({ error: "대본 생성 실패" }, { status: 502, headers: CORS });
   }
 }

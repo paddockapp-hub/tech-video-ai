@@ -4,6 +4,7 @@ import { promisify } from "util";
 import path from "path";
 import fs from "fs";
 import { OUTPUT_DIR, publicUrl } from "@/lib/paths";
+import { logger } from "@/lib/logger";
 import { getCurrentUser } from "@/lib/auth";
 import { checkUserCredits, deductCredit, refundCredit } from "@/lib/credits";
 import { DB } from "@/lib/db";
@@ -139,7 +140,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (stderr) {
-      console.warn("[Pipeline stderr]", stderr);
+      logger.warn("[Pipeline stderr]", stderr);
     }
 
     // 결과 파싱
@@ -149,7 +150,7 @@ export async function POST(request: NextRequest) {
       try {
         pipelineResult = JSON.parse(resultLine.replace("__RESULT__", ""));
       } catch (e) {
-        console.error("JSON 파싱 오류", e);
+        logger.error("JSON 파싱 오류", e);
       }
     }
 
@@ -214,7 +215,7 @@ export async function POST(request: NextRequest) {
       qualityReport: pipelineResult.quality_report ?? "품질 검증 완료",
     });
   } catch (error: any) {
-    console.error("[Auto-Pipeline Error]", error);
+    logger.error("[Auto-Pipeline Error]", error);
 
     // 실패 시 멱등성 기반 크레딧 환불 처리 (중복 환불 방지)
     if (currentUser && creditDeducted) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -88,7 +89,9 @@ export async function POST(req: Request) {
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    console.warn("[TTS] NVIDIA 오류", res.status, detail.slice(0, 200));
+    logger.warn("[TTS] NVIDIA 오류", detail.slice(0, 200), {
+      "http.response.status_code": res.status,
+    });
     return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502, headers: CORS });
   }
 
