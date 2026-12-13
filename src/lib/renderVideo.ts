@@ -287,7 +287,8 @@ export async function renderEpisode(
     codec: 'avc1.640028',
     width,
     height,
-    bitrate: 14_000_000,
+    // Sharper moving detail at 1080×1920: the old 14 Mbps smeared fast pans.
+    bitrate: 20_000_000,
     framerate: fps,
     avc: { format: 'avc' },
   };
