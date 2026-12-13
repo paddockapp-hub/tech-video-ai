@@ -1410,7 +1410,7 @@ export function buildMotif(motif: string, options: MotifOptions = {}): Scene3D {
   });
 
   // A seeded three-quarter turn so each topic is presented from its own angle.
-  built.group.rotation.y += (variant - 0.5) * 0.4;
+  built.group.rotation.y += (variant - 0.5) * 1.4;
 
   // Normalise every motif to the same on-screen size so one camera rig frames
   // them all: centre the build and scale it to a 5.2-unit span.
@@ -1443,7 +1443,7 @@ export function buildMotif(motif: string, options: MotifOptions = {}): Scene3D {
   const localToFocus = (p: THREE.Vector3) =>
     p
       .clone()
-      .applyAxisAngle(new THREE.Vector3(0, 1, 0), (variant - 0.5) * 0.4)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), (variant - 0.5) * 1.4)
       .sub(center)
       .multiplyScalar(scale);
   const ex = size.x * scale;

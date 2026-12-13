@@ -244,7 +244,7 @@ export async function renderEpisode(
       time,
       look.orbit,
       model.focus[current.part - 1] ?? null,
-      ACT_ZOOM[current.part] ?? 0.52,
+      (ACT_ZOOM[current.part] ?? 0.52) * look.zoom,
     );
     camera.position.set(pose.x, pose.y, pose.z);
     camera.lookAt(pose.tx, pose.ty, pose.tz);

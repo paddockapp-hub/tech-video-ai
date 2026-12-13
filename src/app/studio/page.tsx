@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Pause, RotateCcw, Sparkles, Film, Trash2, Loader2,
   Clapperboard, History, Volume2, VolumeX, Maximize2, Minimize2, Wand2, AlertTriangle,
-  Music2, X, FileText, Video,
+  Music2, X, FileText, Video, Download,
 } from 'lucide-react';
 import Stage3D from '@/components/Stage3D';
 import { Header } from '@/components/Header';
@@ -65,6 +65,7 @@ function Studio() {
   const [exportRatio, setExportRatio] = useState(0);
   const [exportPhase, setExportPhase] = useState('');
   const [exportInfo, setExportInfo] = useState<string | null>(null);
+  const [exportFile, setExportFile] = useState<{ url: string; name: string; size: number } | null>(null);
 
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
@@ -73,6 +74,7 @@ function Studio() {
   const timeRef = useRef(0);
   const exportSurfaceRef = useRef<HTMLDivElement | null>(null);
   const cancelRef = useRef({ cancelled: false });
+  const exportUrlRef = useRef<string | null>(null);
   const lastTopicRef = useRef('');
 
   timeRef.current = time;
@@ -310,12 +312,14 @@ function Studio() {
         cancelRef.current,
       );
       const name = `${script.title.replace(/[^\w\u3131-\uD79D-]+/g, '-')}-forge.${result.ext}`;
+      if (exportUrlRef.current) URL.revokeObjectURL(exportUrlRef.current);
       const url = URL.createObjectURL(result.blob);
+      exportUrlRef.current = url;
       const a = document.createElement('a');
       a.href = url;
       a.download = name;
       a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 20000);
+      setExportFile({ url, name, size: result.blob.size });
       setExportInfo(`${name} · ${(result.blob.size / 1_000_000).toFixed(1)} MB`);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
@@ -682,6 +686,17 @@ function Studio() {
                       </div>
                     </div>
 
+                    {exportFile && (
+                      <a
+                        href={exportFile.url}
+                        download={exportFile.name}
+                        className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:border-emerald-300/70 hover:bg-emerald-400/20"
+                      >
+                        <Download size={13} />
+                        MP4 저장 · {(exportFile.size / 1_000_000).toFixed(1)} MB
+                      </a>
+                    )}
+
                     <p className="mt-2 font-mono-hud text-[10px] leading-relaxed tracking-wide text-slate-600">
                       SPACE 재생/정지 · 영상은 1080×1920으로 내려받습니다
                     </p>
@@ -749,7 +764,7 @@ function Studio() {
               <span>{Math.round(exportRatio * 100)}%</span>
             </div>
             <p className="mt-3 font-ko text-[11px] leading-relaxed text-slate-500">
-              브라우저에서 1080×1920 영상을 직접 인코딩합니다. 완료되면 MP4가 자동으로 저장됩니다.
+              브라우저에서 1080×1920 영상을 직접 인코딩합니다. 완료되면 MP4가 저장되고, 재생기 아래 MP4 저장 버튼으로 다시 받을 수 있습니다.
             </p>
           </div>
         </div>

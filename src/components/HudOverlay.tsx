@@ -24,7 +24,7 @@ export default function HudOverlay({ scene, time, act, look }: HudProps) {
   return (
     <div className="pointer-events-none absolute inset-0">
       {scene.callouts
-        .filter((c) => time >= c.at && time < c.at + 5.4)
+        .filter((c) => time >= scene.start + c.at && time < scene.start + c.at + 5.4)
         .map((c, i) => {
           const alert = c.label.startsWith('!');
           const color = alert ? look.alert : accent;

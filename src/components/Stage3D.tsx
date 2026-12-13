@@ -54,12 +54,14 @@ function CameraRig({
   timeRef,
   orbit,
   focus,
+  zoom,
 }: {
   sceneRef: React.MutableRefObject<Scene>;
   progressRef: React.MutableRefObject<number>;
   timeRef: React.MutableRefObject<number>;
   orbit: number;
   focus: THREE.Vector3[] | null;
+  zoom: number;
 }) {
   const { camera } = useThree();
   const baseFov = useRef((camera as THREE.PerspectiveCamera).fov);
@@ -72,7 +74,7 @@ function CameraRig({
       timeRef.current,
       orbit,
       focus?.[part - 1] ?? null,
-      ACT_ZOOM[part] ?? 0.52,
+      (ACT_ZOOM[part] ?? 0.52) * zoom,
     );
     camera.position.set(pose.x, pose.y, pose.z);
     camera.lookAt(pose.tx, pose.ty, pose.tz);
@@ -261,6 +263,7 @@ export default function Stage3D({ script, time, playing, muted }: Stage3DProps) 
               timeRef={timeRef}
               orbit={look.orbit}
               focus={model.focus}
+              zoom={look.zoom}
             />
             <ModelRuntime
               model={model}

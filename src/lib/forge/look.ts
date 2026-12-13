@@ -44,6 +44,8 @@ export interface Look {
   orbit: number;
   /** Seeded 0..1 variety for the 3D model's presentation angle. */
   variant: number;
+  /** Per-episode close-up strength multiplier for the act push-ins. */
+  zoom: number;
 }
 
 interface Family {
@@ -151,9 +153,17 @@ function familyFor(topic: string, motif: string): { key: string; family: Family 
   for (const [pattern, key] of KEYWORD_FAMILY) {
     if (pattern.test(t)) return { key, family: FAMILIES[key] };
   }
-  const key = MOTIF_FAMILY[motif] ?? 'generic';
+  const mapped = MOTIF_FAMILY[motif];
+  const key =
+    mapped && mapped !== 'generic'
+      ? mapped
+      : VARIED_FAMILIES[hashString(`${t}::${motif}`) % VARIED_FAMILIES.length];
   return { key, family: FAMILIES[key] ?? FAMILIES.generic };
 }
+
+/** Families used when neither a keyword nor the motif picks one, so two
+ *  unrelated episodes do not share the same stage set. */
+const VARIED_FAMILIES = ['generic', 'civil', 'industrial', 'fluid', 'aero', 'electric', 'energy'];
 
 const cache = new Map<string, Look>();
 
@@ -205,6 +215,7 @@ export function lookForTopic(topic: string, motif = 'generic'): Look {
     grain: 0.04 + rand() * 0.03,
     orbit: (rand() - 0.5) * 0.6,
     variant: rand(),
+    zoom: 0.86 + rand() * 0.3,
   };
 
   if (cache.size > 80) cache.clear();

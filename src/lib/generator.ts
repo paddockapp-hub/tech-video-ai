@@ -149,7 +149,10 @@ function motifFor(topic: string): string {
   if (/(bridge|resonan|suspension|span|truss|deck|cable|viaduct|earthquake|seismic|narrows|galloping)/.test(t)) return 'bridge';
   if (/(train|rail|maglev|locomotive|shinkansen|tram|pantograph|track|tunnel|boom|sonic)/.test(t)) return 'train';
   if (/(turbine|blade|rotor|propuls|engine|combust|pump|impeller|compressor)/.test(t)) return 'turbine';
-  if (/(dam|reservoir|spillway|pipe|pipeline|hydraulic|valve|flow|pressure vessel|boiler|manhole|tank)/.test(t)) return 'pressure';
+  if (/(dam|reservoir|spillway|pipe|pipeline|hydraulic|valve|flow|pressure vessel|boiler|manhole|tank|탱크|보일러|노즐|수소|가스|화학|액화|증기)/.test(t)) return 'pressure';
+  if (/(battery|배터리|전지|충전|연료전지|반도체|웨이퍼|기어|베어링|펌프|컴프레서|발전|드론|로봇|모듈|열관리)/.test(t)) return 'turbine';
+  if (/(케이블|전선|사장교|철골|크레인|용접|캔틸레버|아치|케이슨|파이프 랙|cable|truss|arch|weld|crane|catenary)/.test(t)) return 'bridge';
+  if (/(위성|로켓|우주|재진입|진공|우주선|항공모함|satellite|rocket|space|vacuum|re-entry)/.test(t)) return 'fuselage';
   return 'generic';
 }
 
@@ -553,6 +556,46 @@ const KO_MOTIF_META: Record<
   generic: { metric: '최대 응력', unit: 'MPa', part: '응력 집중부', rig: '피로 시험대', counter: { label: '반복 횟수', unit: '회' } },
 };
 
+const CAMERA_BASE: Record<number, { theta: number; r: number; phi: number }> = {
+  1: { theta: 0.55, r: 11.0, phi: 1.34 },
+  2: { theta: -0.35, r: 9.6, phi: 1.28 },
+  3: { theta: 1.0, r: 9.0, phi: 1.36 },
+  4: { theta: -0.9, r: 8.6, phi: 1.22 },
+  5: { theta: -1.3, r: 11.2, phi: 1.44 },
+};
+
+/**
+ * Camera moves for one episode, seeded from its topic. Two episodes never
+ * orbit the subject along the same path: direction, height, distance and how
+ * far each act travels all change with the seed.
+ */
+export function actPosesFor(seed: string): Record<number, { from: CamPose; to: CamPose }> {
+  const rand = mulberry32(hashString(seed.toLowerCase()));
+  const dir = rand() < 0.5 ? -1 : 1;
+  const travel = 0.85 + rand() * 0.45;
+  const height = 0.9 + rand() * 0.26;
+  const scale = 0.9 + rand() * 0.24;
+  const poses: Record<number, { from: CamPose; to: CamPose }> = {};
+
+  for (let part = 1; part <= 5; part++) {
+    const base = CAMERA_BASE[part];
+    const jitter = (amount: number) => (rand() - 0.5) * 2 * amount;
+    const clampPhi = (v: number) => Math.min(Math.max(v, 0.86), 1.5);
+    const from: CamPose = {
+      r: base.r * scale * (1 + jitter(0.07)),
+      theta: (base.theta + jitter(0.38)) * dir,
+      phi: clampPhi((base.phi + jitter(0.09)) * height),
+    };
+    const to: CamPose = {
+      r: from.r * (1 - (0.14 + rand() * 0.16) * travel),
+      theta: from.theta + dir * (0.34 + rand() * 0.55) * travel,
+      phi: clampPhi(from.phi + jitter(0.07)),
+    };
+    poses[part] = { from, to };
+  }
+  return poses;
+}
+
 const CAMERA_PRESETS: { from: CamPose; to: CamPose }[] = [
   { from: { r: 7.2, theta: 0.7, phi: 1.25 }, to: { r: 4.8, theta: 1.12, phi: 1.2 } },
   { from: { r: 7.5, theta: -0.6, phi: 1.3 }, to: { r: 6.2, theta: 0.5, phi: 1.15 } },
@@ -583,10 +626,11 @@ function koreanMetrics(text: string, limit = 2): string[] {
  */
 export function planToScript(plan: ScriptPlan): EpisodeScript {
   const topic = (plan.topic || plan.title || '공학 이야기').trim();
-  const motif = motifFor(`${topic} ${plan.title ?? ''}`);
+  const motif = motifFor(`${topic} ${plan.title ?? ''} ${plan.acts.map((a) => a.narration ?? '').join(' ')}`);
   const M = KO_MOTIF_META[motif] ?? KO_MOTIF_META.generic;
   const rand = mulberry32(hashString(topic.toLowerCase()));
   const acts = plan.acts.filter((act) => act && act.narration && act.narration.trim()).slice(0, 5);
+  const poses = actPosesFor(`${topic}::${plan.title ?? ''}`);
 
   const scenes: Scene[] = acts.map((act, index) => {
     const part = (Math.min(index + 1, 5) as PartId);
@@ -627,7 +671,7 @@ export function planToScript(plan: ScriptPlan): EpisodeScript {
         { label: '하중', unit: '%', min: 0, max: 100 },
         { label: '온도', unit: '°C', min: 15, max: 240 },
       ],
-      camera: CAMERA_PRESETS[index % CAMERA_PRESETS.length],
+      camera: poses[part] ?? CAMERA_PRESETS[index % CAMERA_PRESETS.length],
       counter:
         part === 4
           ? { label: M.counter.label, unit: M.counter.unit, from: 0, to: Math.round(6000 + rand() * 18000) }

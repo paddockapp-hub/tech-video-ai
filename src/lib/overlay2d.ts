@@ -140,7 +140,7 @@ function callouts(
   look: Look,
 ): void {
   for (const callout of scene.callouts) {
-    const local = time - callout.at;
+    const local = time - scene.start - callout.at;
     if (local < 0 || local > 5.4) continue;
 
     const a = clamp01(local / 0.16) * clamp01((5.4 - local) / 0.3);
