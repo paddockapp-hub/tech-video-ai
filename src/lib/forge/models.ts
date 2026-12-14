@@ -27,6 +27,8 @@ export interface MotifOptions {
   variant?: number;
   /** Topic-derived body paint for vehicles. */
   paint?: string;
+  /** Topic text, used to pick a matching bridge form. */
+  topic?: string;
 }
 
 // ---- shared building blocks ------------------------------------------------
@@ -354,7 +356,7 @@ function buildFuselage(): ReturnType<BuildFn> {
 
 // ---- cable-stayed / suspension bridge --------------------------------------
 
-function buildBridge(): ReturnType<BuildFn> {
+function buildBridge(variant = 0.5, topic = ''): ReturnType<BuildFn> {
   const group = new THREE.Group();
   const weak = new THREE.Vector3(0, 0.1, 0);
   const span = 6.4;
@@ -384,51 +386,111 @@ function buildBridge(): ReturnType<BuildFn> {
   }
   group.add(deckGroup);
 
-  // Twin-legged towers with cross braces.
-  for (const tx of [-2.3, 2.3]) {
-    for (const tz of [-0.62, 0.62]) {
-      // Legs run below the deck so the span is carried on piers above the
-      // water instead of sitting flat on the ground.
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.2, 0.24), materialSet.weatheredConcrete);
-      leg.position.set(tx, 0.8, tz);
-      group.add(leg);
-    }
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.5), materialSet.weatheredConcrete);
-    brace.position.set(tx, 2.55, 0);
-    group.add(brace);
-    const midBrace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.5), materialSet.weatheredConcrete);
-    midBrace.position.set(tx, 1.5, 0);
-    group.add(midBrace);
-  }
-
+  // ---- structure style ---------------------------------------------------
+  // The seeded variant picks a different bridge form for every episode, so two
+  // bridge topics never share the same silhouette: suspension, cable-stayed or
+  // a truss/arch span.
+  const towerX = 2.0 + variant * 0.7;
+  const towerTop = 2.7 + variant * 0.5;
+  const t = topic.toLowerCase();
+  const named =
+    /사장교|cable-stayed|cable stayed/.test(t) ? 'stayed'
+      : /아치|arch|트러스|truss/.test(t) ? 'truss'
+        : /현수교|suspension/.test(t) ? 'suspension'
+          : null;
+  const style = named ?? (variant < 0.34 ? 'suspension' : variant < 0.67 ? 'stayed' : 'truss');
   const cableGroup = new THREE.Group();
-  for (const z of [-0.62, 0.62]) {
-    const mainCableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-2.3, 2.9, z),
-      new THREE.Vector3(-1.2, 0.85, z),
-      new THREE.Vector3(0, 0.45, z),
-      new THREE.Vector3(1.2, 0.85, z),
-      new THREE.Vector3(2.3, 2.9, z),
-    ]);
-    const mainCable = new THREE.Mesh(
-      new THREE.TubeGeometry(mainCableCurve, 96, 0.035, 8, false),
-      materialSet.steelCable,
-    );
-    cableGroup.add(mainCable);
 
-    // Vertical hangers from the cable to the deck.
-    for (let i = -5.5; i <= 5.5; i += 0.5) {
-      if (Math.abs(i) < 0.35) continue;
-      const t = (i + 2.3) / 4.6;
-      if (t < 0 || t > 1) continue;
-      const point = mainCableCurve.getPoint(t);
-      const height = Math.max(point.y - 0.16, 0.15);
-      const hanger = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.011, 0.011, height, 6),
-        materialSet.steelCable,
-      );
-      hanger.position.set(point.x, 0.16 + height / 2, z);
-      cableGroup.add(hanger);
+  if (style === 'truss') {
+    // Warren truss above the deck and a shallow arch, on two piers.
+    for (const px of [-2.3, 2.3]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 1.4), materialSet.weatheredConcrete);
+      pier.position.set(px, -0.65, 0);
+      group.add(pier);
+    }
+    for (const z of [-0.62, 0.62]) {
+      const chord = new THREE.Mesh(new THREE.BoxGeometry(span, 0.12, 0.12), materialSet.steelCable);
+      chord.position.set(0, 0.95, z);
+      cableGroup.add(chord);
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(span, 0.1, 0.1), materialSet.steelCable);
+      lower.position.set(0, 0.2, z);
+      cableGroup.add(lower);
+      for (let i = -6; i <= 6; i++) {
+        const diag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), materialSet.steelCable);
+        diag.position.set(i * 0.5, 0.57, z);
+        diag.rotation.z = i % 2 === 0 ? 0.7 : -0.7;
+        cableGroup.add(diag);
+      }
+    }
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.09, 8, 48, Math.PI),
+      materialSet.weatheredConcrete,
+    );
+    arch.rotation.x = Math.PI / 2;
+    arch.position.set(0, 0.2, 0);
+    cableGroup.add(arch);
+  } else {
+    // Towers whose legs run below the deck so the span is carried on piers
+    // above the water instead of sitting flat on the ground.
+    for (const tx of [-towerX, towerX]) {
+      for (const tz of [-0.62, 0.62]) {
+        const leg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, towerTop + 1.3, 0.24),
+          materialSet.weatheredConcrete,
+        );
+        leg.position.set(tx, (towerTop - 1.3) / 2, tz);
+        group.add(leg);
+      }
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.5), materialSet.weatheredConcrete);
+      brace.position.set(tx, towerTop - 0.35, 0);
+      group.add(brace);
+    }
+
+    for (const z of [-0.62, 0.62]) {
+      if (style === 'suspension') {
+        const mainCableCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-towerX, towerTop, z),
+          new THREE.Vector3(-towerX * 0.5, 0.85, z),
+          new THREE.Vector3(0, 0.45, z),
+          new THREE.Vector3(towerX * 0.5, 0.85, z),
+          new THREE.Vector3(towerX, towerTop, z),
+        ]);
+        const mainCable = new THREE.Mesh(
+          new THREE.TubeGeometry(mainCableCurve, 96, 0.035, 8, false),
+          materialSet.steelCable,
+        );
+        cableGroup.add(mainCable);
+        for (let i = -5.5; i <= 5.5; i += 0.5) {
+          if (Math.abs(i) < 0.35) continue;
+          const t = (i + towerX) / (2 * towerX);
+          if (t < 0 || t > 1) continue;
+          const point = mainCableCurve.getPoint(t);
+          const height = Math.max(point.y - 0.16, 0.15);
+          const hanger = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.011, 0.011, height, 6),
+            materialSet.steelCable,
+          );
+          hanger.position.set(point.x, 0.16 + height / 2, z);
+          cableGroup.add(hanger);
+        }
+      } else {
+        // Cable-stayed: straight stays fan from the tower top to the deck.
+        for (const side of [-1, 1]) {
+          for (let i = 1; i <= 6; i++) {
+            const top = new THREE.Vector3(side * towerX, towerTop - 0.05, z);
+            const foot = new THREE.Vector3(side * (towerX + i * 0.55), 0.16, z);
+            const dir = top.clone().sub(foot);
+            const len = dir.length();
+            const stay = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.018, 0.018, len, 6),
+              materialSet.steelCable,
+            );
+            stay.position.copy(foot.clone().add(top).multiplyScalar(0.5));
+            stay.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            cableGroup.add(stay);
+          }
+        }
+      }
     }
   }
   group.add(cableGroup);
@@ -1376,7 +1438,7 @@ export function buildMotif(motif: string, options: MotifOptions = {}): Scene3D {
   let built: ReturnType<BuildFn>;
   switch (motif) {
     case 'fuselage': built = buildFuselage(); break;
-    case 'bridge': built = buildBridge(); break;
+    case 'bridge': built = buildBridge(options.variant ?? 0.5, options.topic ?? ''); break;
     case 'train': built = buildTrain(); break;
     case 'turbine': built = buildTurbine(); break;
     case 'pressure': built = buildVessel(); break;

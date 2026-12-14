@@ -191,6 +191,7 @@ export async function renderEpisode(
     alert: look.alert,
     variant: look.variant,
     paint: look.paint,
+    topic: opts.script.topic,
   });
   model.group.traverse((o: any) => {
     if (o.isMesh) {

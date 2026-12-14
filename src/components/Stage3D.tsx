@@ -224,8 +224,9 @@ export default function Stage3D({ script, time, playing, muted }: Stage3DProps) 
         alert: look.alert,
         variant: look.variant,
         paint: look.paint,
+        topic: script.topic,
       }),
-    [script.motif, look],
+    [script.motif, script.topic, look],
   );
   useEffect(() => () => model.dispose(), [model]);
 

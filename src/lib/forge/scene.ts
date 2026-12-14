@@ -97,6 +97,7 @@ export class ForgeStage {
       alert: this.look.alert,
       variant: this.look.variant,
       paint: this.look.paint,
+      topic,
     });
     this.model.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
