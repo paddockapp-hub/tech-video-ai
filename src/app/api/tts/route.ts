@@ -19,6 +19,17 @@ function pickVoice(text: string): { voice: string; language: string } {
     : { voice: ENGLISH_VOICE, language: "en-US" };
 }
 
+/** .env 의 NVIDIA_TTS_MODEL 값 (모델 id 또는 음성 이름) */
+function ttsModel(): string {
+  return (process.env.NVIDIA_TTS_MODEL ?? "").trim();
+}
+
+/** 값이 음성 이름(Magpie-Multilingual.KO-KR.Aria)이면 그대로 쓴다 */
+function modelAsVoice(model: string, language: string): string {
+  if (!/^Magpie-Multilingual\./i.test(model)) return "";
+  return model.toUpperCase().includes(`.${language.toUpperCase()}.`) ? model : "";
+}
+
 async function synthesize(key: string, body: FormData): Promise<Response> {
   const endpoint = process.env.NVIDIA_TTS_ENDPOINT || DEFAULT_ENDPOINT;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -69,17 +80,26 @@ export async function POST(req: Request) {
   const key = process.env.NVIDIA_API_KEY;
   if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503, headers: CORS });
 
-  const { text } = await req.json().catch(() => ({ text: "" }));
+  const payload = await req.json().catch(() => ({ text: "" }));
+  const text = payload?.text;
   if (typeof text !== "string" || !text.trim() || text.length > 1000)
     return NextResponse.json({ error: "text는 1~1000자" }, { status: 400, headers: CORS });
 
-  const { voice, language } = pickVoice(text);
+  // 음성 우선순위: 요청이 보낸 음성 → .env 의 음성 이름 → 언어별 기본 음성
+  const picked = pickVoice(text);
+  const requestedVoice = typeof payload?.voice === "string" ? payload.voice.trim() : "";
+  const envVoice = modelAsVoice(ttsModel(), picked.language);
+  const voice = requestedVoice || envVoice || picked.voice;
+
   const form = new FormData();
   form.append("text", text.trim());
-  form.append("language", language);
+  form.append("language", picked.language);
   form.append("voice", voice);
   form.append("encoding", "LINEAR_PCM");
   form.append("sample_rate_hz", "22050");
+  // .env 의 NVIDIA_TTS_MODEL 은 모델 id 일 때만 form 에 넣는다 (음성 이름이면 위에서 썼다)
+  const model = ttsModel();
+  if (model && !/^Magpie-Multilingual\./i.test(model)) form.append("model", model);
 
   let res: Response;
   try {

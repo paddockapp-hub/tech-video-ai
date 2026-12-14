@@ -30,14 +30,14 @@ export const FIELDS: { id: FieldId; label: string }[] = [
 const PLATFORM = 'https://tech-video-ai.vercel.app';
 
 /** Asks this site's own API, then the deployed site, for a Korean 5-act script. */
-async function requestSitePlan(field: FieldId, seed?: string): Promise<PlanResult | null> {
+async function requestSitePlan(field: FieldId, avoid: string[] = []): Promise<PlanResult | null> {
   const endpoints = ['/api/studio/plan', `${PLATFORM}/api/studio/plan`];
   for (const endpoint of endpoints) {
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ field: field === 'any' ? undefined : field, seed }),
+        body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 12) }),
       });
       if (!res.ok) continue;
       const payload = await res.json();
@@ -56,8 +56,8 @@ async function requestSitePlan(field: FieldId, seed?: string): Promise<PlanResul
  * topic + 5-act script. Returns null when both are unavailable, so the caller
  * falls back to the local template writer.
  */
-export async function requestPlan(field: FieldId, seed?: string): Promise<PlanResult | null> {
-  const site = await requestSitePlan(field, seed);
+export async function requestPlan(field: FieldId, avoid: string[] = []): Promise<PlanResult | null> {
+  const site = await requestSitePlan(field, avoid);
   if (site) return site;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined;
@@ -72,7 +72,7 @@ export async function requestPlan(field: FieldId, seed?: string): Promise<PlanRe
         Authorization: `Bearer ${anonKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ field: field === 'any' ? undefined : field, seed }),
+      body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 12) }),
     });
 
     if (!res.ok) return null;

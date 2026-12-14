@@ -25,15 +25,39 @@ export interface ChatOptions {
   timeoutMs?: number;
   /** Overrides NVIDIA_LLM_MODEL for this call (a faster model for short jobs). */
   model?: string;
+  /** 총 시도 횟수 (기본 2 = 원래 요청 + 1회 재시도). 시간 예산이 빠듯하면 1로 준다. */
+  attempts?: number;
 }
 
-/** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장 허용) */
+/**
+ * 모델이 자주 틀리는 부분만 고친다.
+ *  · `"narration:" "..."` 처럼 따옴표를 키 안쪽에 넣은 경우
+ *  · 마지막 쉼표(`[1,2,]`), 줄바꿈이 섞인 키
+ */
+function repairJson(text: string): string {
+  return text
+    // `"narration:" "..."` → `"narration": "..."`
+    .replace(/"([A-Za-z_][\w-]*):"\s*(?=")/g, '"$1": ')
+    // `"narration: "..."` → `"narration": "..."`
+    .replace(/"([A-Za-z_][\w-]*):\s*(?=")/g, '"$1": ')
+    .replace(/,\s*([}\]])/g, "$1")
+    .replace(/\u201c|\u201d/g, '"')
+    .replace(/\u2018|\u2019/g, "'");
+}
+
+/** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장·따옴표 오타 허용) */
 export function extractJson(raw: string): unknown {
   const cleaned = raw.replace(/```(?:json)?/gi, "").trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start === -1 || end <= start) throw new Error("LLM 응답에 JSON이 없습니다");
-  return JSON.parse(cleaned.slice(start, end + 1));
+
+  const body = cleaned.slice(start, end + 1);
+  try {
+    return JSON.parse(body);
+  } catch {
+    return JSON.parse(repairJson(body));
+  }
 }
 
 interface ChatMessage {
@@ -74,8 +98,9 @@ export async function chatJson<T>(opts: ChatOptions): Promise<T> {
   });
 
   let lastError = "LLM 호출 실패";
+  const attempts = Math.max(1, opts.attempts ?? 2);
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -106,7 +131,7 @@ export async function chatJson<T>(opts: ChatOptions): Promise<T> {
     } finally {
       clearTimeout(timer);
     }
-    if (attempt === 0) await new Promise((r) => setTimeout(r, 500));
+    if (attempt < attempts - 1) await new Promise((r) => setTimeout(r, 500));
   }
 
   throw new Error(lastError);

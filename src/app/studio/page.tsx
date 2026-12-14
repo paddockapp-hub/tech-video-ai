@@ -77,7 +77,8 @@ function Studio() {
   const exportSurfaceRef = useRef<HTMLDivElement | null>(null);
   const cancelRef = useRef({ cancelled: false });
   const exportUrlRef = useRef<string | null>(null);
-  const lastTopicRef = useRef('');
+  // 최근에 만든 주제들 — 서버가 같은 주제를 다시 고르지 않게 넘긴다
+  const recentTopicsRef = useRef<string[]>([]);
 
   timeRef.current = time;
 
@@ -204,7 +205,7 @@ function Studio() {
   const applyScript = useCallback((next: EpisodeScript, origin: string) => {
     stopAll();
     spokenRef.current = '';
-    lastTopicRef.current = next.topic;
+    recentTopicsRef.current = [next.topic, ...recentTopicsRef.current.filter((t) => t !== next.topic)].slice(0, 12);
     setScript(next);
     setTopic(next.topic);
     setSource(origin);
@@ -227,7 +228,7 @@ function Studio() {
         if (opts.subject) {
           applyScript(localKoreanScript(opts.subject), '내 주제');
         } else {
-          const result = await requestPlan(opts.field ?? field, lastTopicRef.current || undefined);
+          const result = await requestPlan(opts.field ?? field, recentTopicsRef.current);
           if (result?.plan) applyScript(planToScript(result.plan), 'AI 생성');
           else applyScript(localKoreanScript(), '템플릿');
         }

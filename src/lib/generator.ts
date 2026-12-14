@@ -706,7 +706,10 @@ export const KO_SAMPLE_TOPICS = [
  * so an episode still renders when the script service is unavailable.
  */
 export function localKoreanScript(topic?: string): EpisodeScript {
-  const picked = (topic && topic.trim()) || KO_SAMPLE_TOPICS[0];
+  // 주제가 없으면 고정값 대신 무작위로 고른다 (모두가 눌러도 같은 편이 나오지 않게)
+  const picked =
+    (topic && topic.trim()) ||
+    KO_SAMPLE_TOPICS[Math.floor(Math.random() * KO_SAMPLE_TOPICS.length)];
   const title = picked.replace(/[?.!]+$/, '').slice(0, 26);
   const plan: ScriptPlan = {
     topic: picked,
