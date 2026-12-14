@@ -92,7 +92,7 @@ async function buildMixedAudio(
       if (!buffer) continue;
       // Squeeze (never stretch) the take so it lands inside its own scene, at
       // the same faster pace the live preview uses.
-      const window = Math.max(scene.duration - 0.25, 1);
+      const window = Math.max(scene.duration - 0.3, 1);
       const rate = Math.min(Math.max(buffer.duration / window, 1) * NARRATION_PACE, 1.7);
       takes.push({ at: scene.start + 0.08, buffer, rate });
     }
@@ -173,7 +173,7 @@ export async function renderEpisode(
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

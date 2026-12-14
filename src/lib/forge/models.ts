@@ -387,8 +387,10 @@ function buildBridge(): ReturnType<BuildFn> {
   // Twin-legged towers with cross braces.
   for (const tx of [-2.3, 2.3]) {
     for (const tz of [-0.62, 0.62]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.0, 0.24), materialSet.weatheredConcrete);
-      leg.position.set(tx, 1.5, tz);
+      // Legs run below the deck so the span is carried on piers above the
+      // water instead of sitting flat on the ground.
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.2, 0.24), materialSet.weatheredConcrete);
+      leg.position.set(tx, 0.8, tz);
       group.add(leg);
     }
     const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.5), materialSet.weatheredConcrete);

@@ -14,6 +14,7 @@ import {
 } from '@/lib/generator';
 import { saveEpisode, listEpisodes, deleteEpisode } from '@/lib/episodes';
 import { initVoices, speak, stopAll, ttsMode, type SpeakHandle } from '@/lib/voice';
+import { synthesizeNarration } from '@/lib/tts';
 import { startScore, type ScoreHandle } from '@/lib/score';
 import { renderEpisode } from '@/lib/renderVideo';
 import { FIELDS, requestPlan, type FieldId } from '@/lib/scriptPlan';
@@ -66,6 +67,7 @@ function Studio() {
   const [exportPhase, setExportPhase] = useState('');
   const [exportInfo, setExportInfo] = useState<string | null>(null);
   const [exportFile, setExportFile] = useState<{ url: string; name: string; size: number } | null>(null);
+  const [cosmosBusy, setCosmosBusy] = useState(false);
 
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
@@ -89,6 +91,16 @@ function Studio() {
       .then(setLibrary)
       .catch(() => setLibrary([]));
   }, []);
+
+  // Warm every act's narration as soon as a script exists, so each scene's
+  // voice starts on its own boundary instead of waiting for a network fetch.
+  useEffect(() => {
+    if (!script) return;
+    for (const s of script.scenes) {
+      const text = s.lines[0]?.text;
+      if (text) void synthesizeNarration(text);
+    }
+  }, [script]);
 
   // ---- playback clock -------------------------------------------------------
   useEffect(() => {
@@ -284,6 +296,36 @@ function Studio() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleCosmosExport = useCallback(async () => {
+    if (!script || cosmosBusy) return;
+    setCosmosBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/cosmos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: `${script.topic}, engineering documentary, cinematic`, mode: 'text2video' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.b64) {
+        throw new Error(data?.error || 'Cosmos 영상 생성에 실패했습니다.');
+      }
+      const bytes = Uint8Array.from(atob(data.b64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${script.title.replace(/[^\w\u3131-\uD79D-]+/g, '-')}-cosmos.mp4`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setExportInfo(`Cosmos AI 영상 · ${(blob.size / 1_000_000).toFixed(1)} MB`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cosmos 영상 생성에 실패했습니다.');
+    } finally {
+      setCosmosBusy(false);
+    }
+  }, [script, cosmosBusy]);
 
   const handleVideoExport = useCallback(async () => {
     if (!script || exporting) return;
@@ -682,6 +724,14 @@ function Studio() {
                         >
                           <Video size={13} />
                           영상
+                        </button>
+                        <button
+                          onClick={handleCosmosExport}
+                          disabled={cosmosBusy || !script}
+                          className="flex items-center gap-1.5 rounded-lg border border-violet-300/40 bg-violet-400/10 px-2.5 py-1.5 text-xs font-semibold text-violet-200 transition enabled:hover:border-violet-300/70 disabled:opacity-40"
+                        >
+                          {cosmosBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                          Cosmos AI 영상
                         </button>
                       </div>
                     </div>

@@ -7,7 +7,7 @@
  */
 
 /** Which stage set is built behind the subject. */
-export type StageKind = 'showroom' | 'hangar' | 'skyline' | 'tunnel' | 'cell' | 'plant' | 'orbit' | 'deep';
+export type StageKind = 'showroom' | 'hangar' | 'skyline' | 'tunnel' | 'cell' | 'plant' | 'orbit' | 'deep' | 'river';
 
 export interface Look {
   /** Palette family key, e.g. "aero". */
@@ -74,12 +74,13 @@ const FAMILIES: Record<string, Family> = {
   industrial: { h: 6, s: 70, tone: 'INDUSTRIAL · WELD', stage: 'plant', paintHue: 18, ground: '#7c736a', skyHue: 205 },
   money: { h: 148, s: 52, tone: 'CURRENCY · PRINT', stage: 'showroom', paintHue: 150, ground: '#c9c6b8', skyHue: 206 },
   generic: { h: 186, s: 86, tone: 'STRUCTURE · LOAD', stage: 'skyline', paintHue: 210, ground: '#7ba353', skyHue: 203 },
+  bridge: { h: 190, s: 58, tone: 'BRIDGE · SPAN', stage: 'river', paintHue: 200, ground: '#2f7f96', skyHue: 202 },
 };
 
 const MOTIF_FAMILY: Record<string, string> = {
   car: 'auto',
   fuselage: 'aero',
-  bridge: 'civil',
+  bridge: 'bridge',
   train: 'rail',
   turbine: 'energy',
   pressure: 'fluid',
@@ -95,7 +96,8 @@ const KEYWORD_FAMILY: [RegExp, string][] = [
   [/(battery|electric|motor|coil|magnet|sensor|circuit|robot|drone|actuator)/, 'electric'],
   [/(weld|crane|scaffold|forge|crane boom|foundry|bolted|riveted|flange|bracket)/, 'industrial'],
   [/(tunnel|pantograph|rail|track|maglev|shinkansen|train|locomotive)/, 'rail'],
-  [/(bridge|truss|deck|viaduct|cantilever|seismic|earthquake|span)/, 'civil'],
+  [/(bridge|truss|deck|viaduct|cantilever|span|suspension|cable-stayed)/, 'bridge'],
+  [/(seismic|earthquake)/, 'civil'],
   [/(turbine|rotor|blade|impeller|compressor|engine|combust|propuls|flywheel)/, 'energy'],
   [/(window|fuselage|aircraft|airplane|aeroplane|cabin|cockpit|wing|jet|halo|f1)/, 'aero'],
   [/(pipe|pipeline|valve|vessel|boiler|tank|hydraulic|manhole|pressure|nozzle)/, 'fluid'],

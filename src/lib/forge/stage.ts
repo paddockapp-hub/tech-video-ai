@@ -83,7 +83,7 @@ export function buildStage(look: Look, options: StageOptions = {}): Stage {
   const footprint = Math.max(options.footprint ?? 4, 1.6);
   const group = new THREE.Group();
   const textures: THREE.Texture[] = [];
-  const isWater = look.stage === 'deep';
+  const isWater = look.stage === 'deep' || look.stage === 'river';
   const isSpace = look.stage === 'orbit';
 
   // ---- ground -------------------------------------------------------------
@@ -244,6 +244,17 @@ export function buildStage(look: Look, options: StageOptions = {}): Stage {
     );
     planet.position.set(-16, floorY + 2, -34);
     group.add(planet);
+  } else if (look.stage === 'river') {
+    // Distant banks + hills across the water so a span reads as a crossing.
+    for (let i = 0; i < 6; i++) {
+      const hill = new THREE.Mesh(
+        new THREE.SphereGeometry(6 + (i % 3) * 1.4, 20, 12),
+        paint(i % 2 ? '#5f7355' : '#6d7f5a'),
+      );
+      hill.position.set(-28 + i * 11, floorY - 2.2, -26 - (i % 2) * 3);
+      hill.scale.y = 0.42;
+      group.add(hill);
+    }
   } else if (look.stage === 'deep') {
     for (let i = 0; i < 4; i++) {
       const buoy = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 1.2, 14), paint('#e2b23c'));

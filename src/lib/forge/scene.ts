@@ -19,7 +19,7 @@ import type { CamPose } from "./types";
 const MOTIF_PATTERNS: [RegExp, string][] = [
   [/(달러|지폐|은행권|화폐|위조|banknote|dollar bill|currency|cash|money|treasury|mint)/i, "bill"],
   [/(비행기|항공|제트|날개|동체|fuselage|aircraft|airplane|jet|wing|plane|cockpit)/i, "fuselage"],
-  [/(다리|교량|트러스|교각|토목|건축|구조물|빔|거더|bridge|truss|viaduct|span|beam|civil)/i, "bridge"],
+  [/(다리|교량|현수교|사장교|아치교|케이블교|트러스교|상판|와류|교각|거더|케이블|bridge|truss|viaduct|span|beam|civil|suspension|cable-stayed)/i, "bridge"],
   [/(열차|기차|철도|지하철|자기부상|train|rail|maglev|locomotive|track)/i, "train"],
   [/(터빈|엔진|로터|블레이드|압축기|모터|기어|축|turbine|engine|rotor|compressor|impeller|motor|gear)/i, "turbine"],
   [/(파이프|압력|탱크|보일러|밸브|용기|배관|플랜트|화학|소재|pipe|pressure|tank|vessel|boiler|valve|plant|chemical)/i, "pressure"],
@@ -83,7 +83,7 @@ export class ForgeStage {
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
     // Same shadow filter as the MP4 renderer, so the preview matches the export.
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
