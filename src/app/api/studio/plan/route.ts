@@ -93,18 +93,18 @@ interface PlanBody {
   acts: PlanAct[];
 }
 
-/** 이 사이트가 원래 주제·대본에 쓰던 모델 (llm.ts 기본값과 같다) */
+/** 주 모델: 5~7초에 5막을 안정적으로 쓴다 (ultra-550b는 60초 넘게 걸려 502 원인이 됨) */
 const PRIMARY_MODEL =
-  process.env.NVIDIA_STUDIO_MODEL || process.env.NVIDIA_LLM_MODEL || "nvidia/nemotron-3-ultra-550b-a55b";
-/** 주 모델이 문 닫았을 때만 쓰는 빠른 대체 모델 (~8초) */
+  process.env.NVIDIA_STUDIO_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+/** 주 모델이 형식을 어기거나 주제가 겹치면 새 탐색 방향으로 한 번 더 시도한다 */
 const FALLBACK_MODEL = process.env.NVIDIA_STUDIO_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
 
 const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작가입니다.
 이번 요청의 분야에서 새 주제를 하나 직접 고르고, 그 주제로 5막 대본을 씁니다.
 
 [주제 규칙]
-1. topic은 당신이 고르는 좁고 구체적인 실제 공학 주제다. 부품·공정·현상·수치가 드러나야 한다.
-2. 분야 전체를 훑는 넓은 주제(예: "반도체의 원리")는 금지한다.
+1. topic은 당신이 고르는 좁고 구체적인 실제 공학 주제다. 특정 부품·공정·현상·수치 이름이 반드시 들어가야 한다.
+2. 분야 전체를 훑는 넓은 주제(예: "반도체의 원리", "피로 균열")는 금지한다.
 3. 사용자가 이미 다룬 주제로 주어지면 절대 반복하지 않는다.
 4. topic은 30자 이내의 명사구로 쓴다. 번호·따옴표·이모지·분야 이름을 붙이지 않는다.
 5. 주제가 정해지면 대본 전체가 그 주제 하나에서 벗어나지 않는다.
@@ -120,7 +120,8 @@ const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작�
 13. 숫자와 단위를 최소 하나 넣는다(예: 8.5MPa, 12만 회, 480도).
 14. 소재, 형상, 하중, 응력 같은 구체적인 공학 용어를 쓴다.
 15. 제목(title)은 26자 이내, 막 라벨(label)은 12자 이내다.
-16. JSON만 출력한다. 설명 문장이나 코드펜스를 붙이지 않는다.
+16. acts는 정확히 5개다. 막을 빠뜨리지 않는다.
+17. JSON만 출력한다. 설명 문장이나 코드펜스를 붙이지 않는다.
 
 형식: {"topic":"...","title":"...","acts":[{"label":"후킹","title":"...","narration":"..."}, ... 정확히 5개]}`;
 
@@ -208,14 +209,16 @@ export async function POST(req: NextRequest) {
     .filter(Boolean)
     .slice(0, 24);
 
-  const user = asked
-    ? `${buildUser(field, randomAngle(), [])}\n\n대신 이 주제로 써라: ${asked}`
-    : buildUser(field, randomAngle(), avoid);
+  // 시도할 때마다 탐색 방향을 새로 뽑아 주제가 겹치지 않게 한다
+  const buildPrompt = () =>
+    asked
+      ? `${buildUser(field, randomAngle(), [])}\n\n대신 이 주제로 써라: ${asked}`
+      : buildUser(field, randomAngle(), avoid);
 
-  const ask = (model: string, timeoutMs: number, maxTokens: number) =>
+  const ask = (model: string, prompt: string, timeoutMs: number, maxTokens: number) =>
     chatJson<unknown>({
       system: SYSTEM,
-      user,
+      user: prompt,
       temperature: 0.85 + Math.random() * 0.15,
       maxTokens,
       timeoutMs,
@@ -227,8 +230,8 @@ export async function POST(req: NextRequest) {
     let plan: PlanBody | null = null;
 
     try {
-      // 이 사이트가 원래 쓰던 대본 모델이 주제를 직접 고르고 5막을 쓴다
-      const raw = await ask(PRIMARY_MODEL, 40_000, 2000);
+      // 모델이 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
+      const raw = await ask(PRIMARY_MODEL, buildPrompt(), 25_000, 1600);
       const picked = normalize(raw, asked);
       if (picked && (asked !== "" || !repeats(picked.topic, avoid))) {
         plan = picked;
@@ -243,8 +246,9 @@ export async function POST(req: NextRequest) {
     // 주 모델이 없거나 형식을 어겼거나 주제가 겹쳤으면 빠른 모델로 한 번 더 시도한다
     if (!plan) {
       try {
-        const raw = await ask(FALLBACK_MODEL, 14_000, 1400);
-        plan = normalize(raw, asked);
+        const raw = await ask(FALLBACK_MODEL, buildPrompt(), 14_000, 1400);
+        const picked = normalize(raw, asked);
+        if (picked && (asked !== "" || !repeats(picked.topic, avoid))) plan = picked;
       } catch (fallbackError) {
         const reason = fallbackError instanceof Error ? fallbackError.message : "알 수 없는 오류";
         logger.warn("[StudioPlan] 대체 모델 실패: " + reason, fallbackError);

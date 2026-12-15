@@ -36,13 +36,22 @@ export interface ChatOptions {
  */
 function repairJson(text: string): string {
   return text
+    .replace(/\u201c|\u201d/g, '"')
+    .replace(/\u2018|\u2019/g, "'")
+    // 전각 콜론·쉼표
+    .replace(/\uFF1A/g, ":")
+    .replace(/\uFF0C/g, ",")
     // `"narration:" "..."` → `"narration": "..."`
     .replace(/"([A-Za-z_][\w-]*):"\s*(?=")/g, '"$1": ')
     // `"narration: "..."` → `"narration": "..."`
     .replace(/"([A-Za-z_][\w-]*):\s*(?=")/g, '"$1": ')
-    .replace(/,\s*([}\]])/g, "$1")
-    .replace(/\u201c|\u201d/g, '"')
-    .replace(/\u2018|\u2019/g, "'");
+    // 키와 값 사이 콜론이 빠진 경우: `"label" "후킹"` → `"label": "후킹"`
+    .replace(/"([A-Za-z_][\w-]*)"\s+(?=\s*["\[{])/g, '"$1": ')
+    // 모델이 막 사이 `},{`를 빠뜨리고 같은 객체에 `"label"`을 다시 쓴 경우
+    .replace(/,(?="label"\s*:)/g, "},{")
+    // `"nar론":` 처럼 키 이름을 잘못 쓴 경우
+    .replace(/"nar(?!ration)[^"]*"\s*:/g, '"narration":')
+    .replace(/,\s*([}\]])/g, "$1");
 }
 
 /** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장·따옴표 오타 허용) */
@@ -56,7 +65,12 @@ export function extractJson(raw: string): unknown {
   try {
     return JSON.parse(body);
   } catch {
-    return JSON.parse(repairJson(body));
+    try {
+      return JSON.parse(repairJson(body));
+    } catch {
+      logger.warn("[LLM] JSON 파싱 실패 원문: " + body.slice(0, 500));
+      throw new Error("LLM 응답 JSON 형식 오류");
+    }
   }
 }
 
