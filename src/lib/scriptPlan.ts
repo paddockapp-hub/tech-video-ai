@@ -37,7 +37,7 @@ async function requestSitePlan(field: FieldId, avoid: string[] = []): Promise<Pl
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 12) }),
+        body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 24) }),
       });
       if (!res.ok) continue;
       const payload = await res.json();
@@ -72,8 +72,8 @@ export async function requestPlan(field: FieldId, avoid: string[] = []): Promise
         Authorization: `Bearer ${anonKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 12) }),
-    });
+      body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 24) }),
+      });
 
     if (!res.ok) return null;
     const payload = await res.json();

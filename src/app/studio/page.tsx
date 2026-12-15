@@ -89,7 +89,12 @@ function Studio() {
   useEffect(() => {
     initVoices().then(async () => setVoiceMode(await ttsMode()));
     listEpisodes()
-      .then(setLibrary)
+      .then((lib) => {
+        setLibrary(lib);
+        // 보관함에 이미 있는 주제도 반복 금지 목록에 넣는다
+        const merged = [...recentTopicsRef.current, ...lib.map((e) => e.topic)];
+        recentTopicsRef.current = Array.from(new Set(merged.filter(Boolean))).slice(0, 24);
+      })
       .catch(() => setLibrary([]));
   }, []);
 
@@ -205,7 +210,7 @@ function Studio() {
   const applyScript = useCallback((next: EpisodeScript, origin: string) => {
     stopAll();
     spokenRef.current = '';
-    recentTopicsRef.current = [next.topic, ...recentTopicsRef.current.filter((t) => t !== next.topic)].slice(0, 12);
+    recentTopicsRef.current = [next.topic, ...recentTopicsRef.current.filter((t) => t !== next.topic)].slice(0, 24);
     setScript(next);
     setTopic(next.topic);
     setSource(origin);
