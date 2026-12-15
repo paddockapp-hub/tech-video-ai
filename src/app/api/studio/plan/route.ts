@@ -30,27 +30,27 @@ export async function OPTIONS() {
 const FIELD_INFO: Record<string, { name: string; description: string }> = {
   mech: {
     name: "기계·자동차",
-    description: "4행정 엔진, 터보차저, 변속기, 차동장치, 브레이크·서스펜션, 베어링, 유공압, 정밀 감속기",
+    description: "4행정 엔진, 터보차저, 변속기, 차동장치, 브레이크·서스펜션, 베어링, 유공압, 정밀 감속기, 크랭크축, 밸브 스프링, 오일 필름, 싱크로나이저, 클러치 댐퍼, 휠 허브 베어링, 브레이크 디스크 열균열, CV 조인트 부트",
   },
   aero: {
     name: "항공우주",
-    description: "제트 엔진(터보팬), 로켓 노즐, 날개·양력, 추진제, 재진입 열차폐, 위성 자세제어",
+    description: "제트 엔진(터보팬), 로켓 노즐, 날개·양력, 추진제, 재진입 열차폐, 위성 자세제어, 팬 블레이드 크리프, 터빈 블레이드 TBC 스팔링, 연소실 냉각 홀, 추력 리버서, 랜딩기어 액추에이터, 추진제 슬로시, RCS 추력기",
   },
   civil: {
     name: "토목·구조",
-    description: "교량(현수교·사장교·아치교), 터널, 댐, 지반·기초, 고층 빌딩 구조, 내진 설계",
+    description: "교량(현수교·사장교·아치교), 터널, 댐, 지반·기초, 고층 빌딩 구조, 내진 설계, 사장교 케이블 부식, 메인 케이블 와이어 파단, 숏크리트 박리, 댐 파이핑, 교량 받침 베어링, 콘크리트 중성화, 말뚝 지지력",
   },
   energy: {
     name: "에너지·발전",
-    description: "배터리, 연료전지, 태양광, 원자로, 증기·가스터빈, 전력망, 송전, 수소 생산",
+    description: "배터리, 연료전지, 태양광, 원자로, 증기·가스터빈, 전력망, 송전, 수소 생산, 리튬 덴드라이트, 전해질막 건조, 태양광 PID 열화, 핵연료 피복관, 블레이드 침식, 가스터빈 TBC, 변압기 절연유, 수소 압축기 씰",
   },
   mfg: {
     name: "제조·소재",
-    description: "주조, 단조, 용접, 열처리, 프레스 성형, 절삭·연삭, 적층 제조, 복합재, 표면 처리",
+    description: "주조, 단조, 용접, 열처리, 프레스 성형, 절삭·연삭, 적층 제조, 복합재, 표면 처리, 블로우홀, 폴딩 결함, 키홀, 열영향부 경화, 스프링백, 공구 마모, 층간 분리, 수소 취성",
   },
   semi: {
     name: "반도체·전자",
-    description: "MOSFET·트랜지스터, EUV 노광, 식각·증착, 패키징, HBM, 전력 반도체, 회로·전원 설계",
+    description: "MOSFET·트랜지스터, EUV 노광, 식각·증착, 패키징, HBM, 전력 반도체, 회로·전원 설계, 게이트 산화막 TDDB, 마스크 멤브레인, 측벽 각도, 다이본드, 와이어본드 루프, 패키지 크랙, ESD 래치업, 주파수 드리프트",
   },
   any: {
     name: "공학 전반",
@@ -93,18 +93,19 @@ interface PlanBody {
   acts: PlanAct[];
 }
 
-/** 주 모델: 5~7초에 5막을 안정적으로 쓴다 (ultra-550b는 60초 넘게 걸려 502 원인이 됨) */
-const PRIMARY_MODEL =
-  process.env.NVIDIA_STUDIO_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
-/** 주 모델이 형식을 어기거나 주제가 겹치면 새 탐색 방향으로 한 번 더 시도한다 */
+/** 주 모델: 한국어가 깨끗하고 5~10초에 5막을 안정적으로 쓴다 (ultra-550b는 60초 넘게 걸려 502 원인이 됨) */
+const PRIMARY_MODEL = process.env.NVIDIA_STUDIO_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+/** 주 모델 결과에 외국어가 섞이거나 분량이 부족하면 새 탐색 방향으로 한 번 더 시도한다 */
+const RETRY_MODEL = process.env.NVIDIA_STUDIO_RETRY_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+/** 마지막 대체 모델 (같은 모델을 다른 방향으로 한 번 더) */
 const FALLBACK_MODEL = process.env.NVIDIA_STUDIO_FALLBACK_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
 
 const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작가입니다.
 이번 요청의 분야에서 새 주제를 하나 직접 고르고, 그 주제로 5막 대본을 씁니다.
 
 [주제 규칙]
-1. topic은 당신이 고르는 좁고 구체적인 실제 공학 주제다. 특정 부품·공정·현상·수치 이름이 반드시 들어가야 한다.
-2. 분야 전체를 훑는 넓은 주제(예: "반도체의 원리", "피로 균열")는 금지한다.
+1. topic은 특정 부품·공정·현상 이름이 들어간 좁고 구체적인 공학 주제다. 예: "LNG 탱크 단열 패널의 열교", "터보차저 베어링의 오일 필름 붕괴".
+2. 넓은 주제는 금지한다. 나쁜 예: "반도체의 원리", "피로 균열", "볼트 너트의 토크 변형", "용접 부품의 열 변형".
 3. 사용자가 이미 다룬 주제로 주어지면 절대 반복하지 않는다.
 4. topic은 30자 이내의 명사구로 쓴다. 번호·따옴표·이모지·분야 이름을 붙이지 않는다.
 5. 주제가 정해지면 대본 전체가 그 주제 하나에서 벗어나지 않는다.
@@ -116,12 +117,14 @@ const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작�
 9. 4막 원인: 시험이나 실험으로 근본 원인을 밝힌다.
 10. 5막 해결: 더 강한 재료가 아니라 형상과 하중 분배로 해결한다.
 11. 모든 문장은 다큐 나레이션 말투(~입니다, ~합니다)로 쓴다.
-12. 각 막 narration은 45~70자, 정확히 두 문장으로 쓴다.
+12. 각 막 narration은 반드시 정확히 두 문장이다. 한 문장은 20~38자, 두 문장 합쳐 공백 포함 45~80자로 쓴다.
 13. 숫자와 단위를 최소 하나 넣는다(예: 8.5MPa, 12만 회, 480도).
 14. 소재, 형상, 하중, 응력 같은 구체적인 공학 용어를 쓴다.
 15. 제목(title)은 26자 이내, 막 라벨(label)은 12자 이내다.
 16. acts는 정확히 5개다. 막을 빠뜨리지 않는다.
-17. JSON만 출력한다. 설명 문장이나 코드펜스를 붙이지 않는다.
+17. 순수 한글과 숫자, 단위 기호(MPa, mm, %, 도)만 쓴다. 영어 단어(예: normal sound, fatigue, root), 중국어·일본어·러시아 문자를 절대 섞지 않는다.
+18. 한글은 표준어만 쓴다. 실제로 쓰지 않는 조어나 오타를 만들지 않는다.
+19. JSON만 출력한다. 설명 문장이나 코드펜스를 붙이지 않는다.
 
 형식: {"topic":"...","title":"...","acts":[{"label":"후킹","title":"...","narration":"..."}, ... 정확히 5개]}`;
 
@@ -168,6 +171,53 @@ function repeats(topic: string, avoid: string[]): boolean {
   });
 }
 
+/** 대본에 영어 단어·한자·일본어가 섞였는지 본다. 단위와 공학 약어만 허용한다. */
+const ALLOWED_WORDS = new Set([
+  "MPa", "kPa", "GPa", "Pa", "kN", "Nm", "kNm", "rpm", "Hz", "kHz", "MHz", "GHz",
+  "kW", "MW", "GW", "kWh", "Wh", "psi", "kg", "mg", "mm", "cm", "km", "μm", "µm", "nm",
+  "mL", "mA", "kV", "mAh", "Ah", "ppm", "HRC", "HV", "HB", "min", "sec", "hr", "ton", "cc", "dB",
+  "TBC", "LNG", "MOSFET", "IGBT", "SiC", "GaN", "HBM", "EUV", "TDDB", "ESD", "CFRP", "GFRP",
+  "PCB", "LED", "MEMS", "NAND", "DRAM", "PVD", "CVD", "CMP", "CNC", "EDM", "PID", "DCT",
+  "CVT", "ABS", "BMS", "SOC", "RCS", "SUS", "PEM", "SOFC", "NMC", "LFP", "NCA", "HVAC",
+  "SAE", "ISO", "ASTM", "Ti", "Al", "Cu", "Fe", "Ni", "Cr", "Si", "Ge",
+]);
+
+function foreignWords(plan: PlanBody): string[] {
+  const all = [plan.topic, plan.title, ...plan.acts.flatMap((a) => [a.label, a.title, a.narration])].join(" ");
+  const out: string[] = [];
+  if (/[\u4e00-\u9fff\u3040-\u30ff]/.test(all)) out.push("CJK");
+  for (const token of all.match(/[A-Za-z]{2,}/g) ?? []) {
+    if (!ALLOWED_WORDS.has(token)) out.push(token);
+  }
+  return out;
+}
+
+/** 5막·분량·한글 규칙을 잘 지킨 대본일수록 높은 점수 */
+function planScore(plan: PlanBody): number {
+  let score = 0;
+  if (plan.acts.length === 5) score += 5;
+  else if (plan.acts.length === 4) score += 1;
+  const foreign = foreignWords(plan);
+  if (foreign.length === 0) score += 3;
+  score -= foreign.length * 8;
+  const lens = plan.acts.map((a) => a.narration.length);
+  score += lens.filter((n) => n >= 30 && n <= 100).length;
+  score -= lens.filter((n) => n < 26).length * 2;
+  score += plan.acts.filter((a) => /\d/.test(a.narration)).length * 0.5;
+  if (plan.topic.length >= 8 && plan.topic.length <= 28) score += 1;
+  if (plan.title && plan.title !== plan.topic) score += 1;
+  return score;
+}
+
+function isGoodPlan(plan: PlanBody): boolean {
+  if (plan.acts.length !== 5) return false;
+  if (foreignWords(plan).length > 0) return false;
+  const lens = plan.acts.map((a) => a.narration.length);
+  if (Math.min(...lens) < 28) return false;
+  if (Math.max(...lens) > 115) return false;
+  return true;
+}
+
 function buildUser(fieldKey: string, angle: string, avoid: string[]): string {
   const info = FIELD_INFO[fieldKey] ?? FIELD_INFO.any;
   const lines = [
@@ -176,7 +226,8 @@ function buildUser(fieldKey: string, angle: string, avoid: string[]): string {
     `길이: 55초, 5막`,
     `탐색 방향: ${angle}`,
     "",
-    "주제: 아직 없음. 위 분야에서 시청자가 \"왜 그런지 몰랐던\" 구체적인 주제를 하나 새로 골라 topic에 적고, 그 주제로 5막 대본을 써라.",
+    "주제: 아직 없음. 위 분야에서 시청자가 \"왜 그런지 몰랐던\" 좁고 구체적인 주제를 하나 새로 골라 topic에 적고, 그 주제로 5막 대본을 써라.",
+    "위 분야 설명의 예시는 참고만 하고 그대로 반복하지 마라.",
   ];
   if (avoid.length > 0) {
     lines.push("");
@@ -227,34 +278,48 @@ export async function POST(req: NextRequest) {
     });
 
   try {
-    let plan: PlanBody | null = null;
+    const started = Date.now();
+    // Vercel maxDuration 60초 안에서 시도별 시간을 제한한다
+    const budget = (ms: number) => Math.max(4_000, Math.min(ms, 52_000 - (Date.now() - started)));
+    let best: PlanBody | null = null;
+    let bestScore = -Infinity;
 
-    try {
-      // 모델이 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
-      const raw = await ask(PRIMARY_MODEL, buildPrompt(), 25_000, 1600);
-      const picked = normalize(raw, asked);
-      if (picked && (asked !== "" || !repeats(picked.topic, avoid))) {
-        plan = picked;
-      } else if (picked) {
+    const consider = (picked: PlanBody | null, tag: string) => {
+      if (!picked) return;
+      if (asked !== "" || !repeats(picked.topic, avoid)) {
+        const score = planScore(picked);
+        logger.info(`[StudioPlan] ${tag} 품질=${score} acts=${picked.acts.length} topic=${picked.topic}`);
+        if (score > bestScore) {
+          best = picked;
+          bestScore = score;
+        }
+      } else {
         logger.warn("[StudioPlan] 주제 반복 감지: " + picked.topic);
       }
-    } catch (primaryError) {
-      const primaryReason = primaryError instanceof Error ? primaryError.message : "알 수 없는 오류";
-      logger.warn("[StudioPlan] 주 모델 실패, 대체 모델로 재시도: " + primaryReason, primaryError);
-    }
+    };
 
-    // 주 모델이 없거나 형식을 어겼거나 주제가 겹쳤으면 빠른 모델로 한 번 더 시도한다
-    if (!plan) {
+    const attempt = async (model: string, timeoutMs: number, maxTokens: number, tag: string) => {
       try {
-        const raw = await ask(FALLBACK_MODEL, buildPrompt(), 14_000, 1400);
-        const picked = normalize(raw, asked);
-        if (picked && (asked !== "" || !repeats(picked.topic, avoid))) plan = picked;
-      } catch (fallbackError) {
-        const reason = fallbackError instanceof Error ? fallbackError.message : "알 수 없는 오류";
-        logger.warn("[StudioPlan] 대체 모델 실패: " + reason, fallbackError);
+        const raw = await ask(model, buildPrompt(), budget(timeoutMs), maxTokens);
+        consider(normalize(raw, asked), tag);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "알 수 없는 오류";
+        logger.warn(`[StudioPlan] ${tag} 실패: ` + reason, error);
       }
+    };
+
+    // 1) 주 모델: 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
+    await attempt(PRIMARY_MODEL, 20_000, 1800, "primary");
+    // 2) 결과가 없거나 5막·분량·한글 규칙을 지키지 못하면 새 탐색 방향으로 다시
+    if (!best || !isGoodPlan(best)) {
+      await attempt(RETRY_MODEL, 12_000, 1800, "retry");
+    }
+    // 3) 그래도 부족하면 마지막으로 한 번 더
+    if (!best || !isGoodPlan(best)) {
+      await attempt(FALLBACK_MODEL, 10_000, 1600, "fallback");
     }
 
+    const plan: PlanBody | null = best;
     if (!plan) {
       return NextResponse.json({ error: "대본 생성 실패" }, { status: 502, headers: CORS });
     }
