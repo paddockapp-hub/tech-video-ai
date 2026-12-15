@@ -119,7 +119,7 @@ const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작�
 11. 모든 문장은 다큐 나레이션 말투(~입니다, ~합니다)로 쓴다.
 12. 각 막 narration은 반드시 정확히 두 문장이다. 한 문장은 20~38자, 두 문장 합쳐 공백 포함 45~80자로 쓴다.
 13. 숫자와 단위를 최소 하나 넣는다(예: 8.5MPa, 12만 회, 480도).
-14. 소재, 형상, 하중, 응력 같은 구체적인 공학 용어를 쓴다.
+14. 소재, 형상, 하중, 응력 같은 구체적인 공학 용어를 쓴다. 각 막 narration에는 그 주제의 부품·현상 이름을 직접 넣고, "이는", "이로 인해"처럼 무엇을 말하는지 모르는 대명사로 문장을 시작하지 않는다.
 15. 제목(title)은 26자 이내, 막 라벨(label)은 12자 이내다.
 16. acts는 정확히 5개다. 막을 빠뜨리지 않는다.
 17. 순수 한글과 숫자, 단위 기호(MPa, mm, %, 도)만 쓴다. 영어 단어(예: normal sound, fatigue, root), 중국어·일본어·러시아 문자를 절대 섞지 않는다.
@@ -203,6 +203,7 @@ function planScore(plan: PlanBody): number {
   const lens = plan.acts.map((a) => a.narration.length);
   score += lens.filter((n) => n >= 30 && n <= 100).length;
   score -= lens.filter((n) => n < 26).length * 2;
+  score -= plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length * 3;
   score += plan.acts.filter((a) => /\d/.test(a.narration)).length * 0.5;
   if (plan.topic.length >= 8 && plan.topic.length <= 28) score += 1;
   if (plan.title && plan.title !== plan.topic) score += 1;
@@ -215,6 +216,9 @@ function isGoodPlan(plan: PlanBody): boolean {
   const lens = plan.acts.map((a) => a.narration.length);
   if (Math.min(...lens) < 28) return false;
   if (Math.max(...lens) > 115) return false;
+  // "이는 ..." 같은 대명사로 시작하는 막이 두 개 이상이면 다시 쓴다
+  const vague = plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length;
+  if (vague >= 2) return false;
   return true;
 }
 
@@ -270,7 +274,7 @@ export async function POST(req: NextRequest) {
     chatJson<unknown>({
       system: SYSTEM,
       user: prompt,
-      temperature: 0.85 + Math.random() * 0.15,
+      temperature: 0.7 + Math.random() * 0.15,
       maxTokens,
       timeoutMs,
       attempts: 1,
@@ -309,14 +313,14 @@ export async function POST(req: NextRequest) {
     };
 
     // 1) 주 모델: 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
-    await attempt(PRIMARY_MODEL, 20_000, 1800, "primary");
+    await attempt(PRIMARY_MODEL, 20_000, 2400, "primary");
     // 2) 결과가 없거나 5막·분량·한글 규칙을 지키지 못하면 새 탐색 방향으로 다시
     if (!best || !isGoodPlan(best)) {
-      await attempt(RETRY_MODEL, 12_000, 1800, "retry");
+      await attempt(RETRY_MODEL, 12_000, 2400, "retry");
     }
     // 3) 그래도 부족하면 마지막으로 한 번 더
     if (!best || !isGoodPlan(best)) {
-      await attempt(FALLBACK_MODEL, 10_000, 1600, "fallback");
+      await attempt(FALLBACK_MODEL, 10_000, 2400, "fallback");
     }
 
     const plan: PlanBody | null = best;
