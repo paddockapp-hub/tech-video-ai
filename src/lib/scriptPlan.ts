@@ -29,12 +29,26 @@ export const FIELDS: { id: FieldId; label: string }[] = [
 /** The deployed site that serves the plan route for other origins (Lovable). */
 const PLATFORM = 'https://tech-video-ai.vercel.app';
 
-/** Asks this site's own API, then the deployed site, for a Korean 5-act script. */
+/** fetch에 상한을 둔다. 서버가 멈춘 채 응답하지 않으면 다음 엔드포인트로 넘어간다. */
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 58_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Asks this site's own API, then the deployed site, for a Korean 5-act script.
+ * 5막이 아닌 응답은 받지 않는다 (서버가 5막만 보장하도록 바꾼 뒤의 마지막 방어선).
+ */
 async function requestSitePlan(field: FieldId, avoid: string[] = []): Promise<PlanResult | null> {
   const endpoints = ['/api/studio/plan', `${PLATFORM}/api/studio/plan`];
   for (const endpoint of endpoints) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetchWithTimeout(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ field: field === 'any' ? undefined : field, avoid: avoid.slice(0, 24) }),
@@ -42,7 +56,7 @@ async function requestSitePlan(field: FieldId, avoid: string[] = []): Promise<Pl
       if (!res.ok) continue;
       const payload = await res.json();
       const plan = payload?.plan as ScriptPlan | undefined;
-      if (!plan || !Array.isArray(plan.acts) || plan.acts.length < 3) continue;
+      if (!plan || !Array.isArray(plan.acts) || plan.acts.length !== 5) continue;
       return { plan, source: 'llm' };
     } catch {
       // try the next endpoint
@@ -65,7 +79,7 @@ export async function requestPlan(field: FieldId, avoid: string[] = []): Promise
   if (!url || !anonKey) return null;
 
   try {
-    const res = await fetch(`${url}/functions/v1/script-gen`, {
+    const res = await fetchWithTimeout(`${url}/functions/v1/script-gen`, {
       method: 'POST',
       headers: {
         apikey: anonKey,
@@ -78,7 +92,7 @@ export async function requestPlan(field: FieldId, avoid: string[] = []): Promise
     if (!res.ok) return null;
     const payload = await res.json();
     const plan = payload?.plan as ScriptPlan | undefined;
-    if (!plan || !Array.isArray(plan.acts) || plan.acts.length < 3) return null;
+    if (!plan || !Array.isArray(plan.acts) || plan.acts.length !== 5) return null;
     return { plan, source: 'llm' };
   } catch {
     return null;

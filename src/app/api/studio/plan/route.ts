@@ -121,7 +121,7 @@ const SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작�
 13. 숫자와 단위를 최소 하나 넣는다(예: 8.5MPa, 12만 회, 480도).
 14. 소재, 형상, 하중, 응력 같은 구체적인 공학 용어를 쓴다. 각 막 narration에는 그 주제의 부품·현상 이름을 직접 넣고, "이는", "이로 인해"처럼 무엇을 말하는지 모르는 대명사로 문장을 시작하지 않는다.
 15. 제목(title)은 26자 이내, 막 라벨(label)은 12자 이내다.
-16. acts는 정확히 5개다. 막을 빠뜨리지 않는다.
+16. acts는 "후킹","한계","파손","원인","해결" 순서로 정확히 5개다. 막을 빠뜨리지 않고 마지막 해결 막까지 쓴 뒤에 JSON을 닫는다.
 17. 순수 한글과 숫자, 단위 기호(MPa, mm, %, 도)만 쓴다. 영어 단어(예: normal sound, fatigue, root), 중국어·일본어·러시아 문자를 절대 섞지 않는다.
 18. 한글은 표준어만 쓴다. 실제로 쓰지 않는 조어나 오타를 만들지 않는다.
 19. JSON만 출력한다. 설명 문장이나 코드펜스를 붙이지 않는다.
@@ -152,7 +152,8 @@ function normalize(raw: unknown, fallbackTopic: string): PlanBody | null {
     .filter((act) => act.narration.length > 10)
     .slice(0, 5);
 
-  // 모델이 가끔 5막 중 하나를 빠뜨린다. 4막이면 렌더링이 가능하므로 살린다.
+  // 모델이 가끔 5막 중 하나를 빠뜨린다. 4막인 안은 보정 대상으로만 살리고,
+  // 최종 응답은 아래 POST에서 5막일 때만 내보낸다.
   if (acts.length < 4) return null;
 
   const title = cleanText(obj.title, 40);
@@ -185,11 +186,28 @@ const ALLOWED_WORDS = new Set([
 function foreignWords(plan: PlanBody): string[] {
   const all = [plan.topic, plan.title, ...plan.acts.flatMap((a) => [a.label, a.title, a.narration])].join(" ");
   const out: string[] = [];
-  if (/[\u4e00-\u9fff\u3040-\u30ff]/.test(all)) out.push("CJK");
+  if (/[\u0400-\u04FF\u4e00-\u9fff\u3040-\u30ff]/.test(all)) out.push("CJK");
   for (const token of all.match(/[A-Za-z]{2,}/g) ?? []) {
     if (!ALLOWED_WORDS.has(token)) out.push(token);
   }
   return out;
+}
+
+/** 소수점(8.5MPa) 같은 마침표를 빼고 문장 종결 횟수를 센다 */
+function sentenceTerminators(narration: string): number {
+  return (narration.replace(/\d+\.\d+/g, "0").match(/[.!?]/g) ?? []).length;
+}
+
+/** 모든 문장이 다큐 말투(~입니다/~합니다 계열)로 끝나는지 본다 */
+function isDocumentaryNarration(narration: string): boolean {
+  const parts = narration
+    .replace(/\d+\.\d+/g, "0")
+    .split(/[.!?]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return false;
+  // ~입니다/~합니다뿐 아니라 ~올립니다/~나눕니다 같은 니다체 어미도 다큐 말투로 본다
+  return parts.every((p) => /(니다|십시오|입니까|합니까|십니까)$/.test(p));
 }
 
 /** 5막·분량·한글 규칙을 잘 지킨 대본일수록 높은 점수 */
@@ -200,9 +218,14 @@ function planScore(plan: PlanBody): number {
   const foreign = foreignWords(plan);
   if (foreign.length === 0) score += 3;
   score -= foreign.length * 8;
-  const lens = plan.acts.map((a) => a.narration.length);
-  score += lens.filter((n) => n >= 30 && n <= 100).length;
-  score -= lens.filter((n) => n < 26).length * 2;
+  for (const act of plan.acts) {
+    const n = act.narration.length;
+    if (n >= 45 && n <= 80) score += 1.5;
+    else if (n >= 30 && n <= 100) score += 0.5;
+    if (n < 28 || n > 115) score -= 2;
+    if (sentenceTerminators(act.narration) !== 2) score -= 2;
+    if (!isDocumentaryNarration(act.narration)) score -= 2;
+  }
   score -= plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length * 3;
   score += plan.acts.filter((a) => /\d/.test(a.narration)).length * 0.5;
   if (plan.topic.length >= 8 && plan.topic.length <= 28) score += 1;
@@ -213,13 +236,27 @@ function planScore(plan: PlanBody): number {
 function isGoodPlan(plan: PlanBody): boolean {
   if (plan.acts.length !== 5) return false;
   if (foreignWords(plan).length > 0) return false;
-  const lens = plan.acts.map((a) => a.narration.length);
-  if (Math.min(...lens) < 28) return false;
-  if (Math.max(...lens) > 115) return false;
-  // "이는 ..." 같은 대명사로 시작하는 막이 두 개 이상이면 다시 쓴다
+  // 명세: 각 막 narration 공백 포함 45~80자, 정확히 두 문장, 다큐 말투
+  if (plan.acts.some((a) => a.narration.length < 45 || a.narration.length > 80)) return false;
+  if (plan.acts.some((a) => sentenceTerminators(a.narration) !== 2)) return false;
+  if (plan.acts.some((a) => !isDocumentaryNarration(a.narration))) return false;
+  // "이는 ..." 같은 대명사로 시작하는 막이 하나라도 있으면 다시 쓴다
   const vague = plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length;
-  if (vague >= 2) return false;
+  if (vague >= 1) return false;
   return true;
+}
+
+const CANONICAL_LABELS = ["후킹", "한계", "파손", "원인", "해결"];
+
+const REPAIR_SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작가입니다.
+빠진 막 하나만 씁니다. narration은 반드시 정확히 두 문장, 공백 포함 45~80자로 쓰고,
+모든 문장은 다큐 말투(~입니다, ~합니다)로 끝냅니다. 숫자와 단위를 최소 하나 넣고,
+순수 한글과 단위 기호만 씁니다. JSON 객체 하나만 출력합니다.
+형식: {"label":"...","title":"...","narration":"..."}`;
+
+function missingLabel(plan: PlanBody): string {
+  const present = new Set(plan.acts.map((a) => a.label));
+  return CANONICAL_LABELS.find((l) => !present.has(l)) ?? "해결";
 }
 
 function buildUser(fieldKey: string, angle: string, avoid: string[]): string {
@@ -231,6 +268,7 @@ function buildUser(fieldKey: string, angle: string, avoid: string[]): string {
     `탐색 방향: ${angle}`,
     "",
     "주제: 아직 없음. 위 분야에서 시청자가 \"왜 그런지 몰랐던\" 좁고 구체적인 주제를 하나 새로 골라 topic에 적고, 그 주제로 5막 대본을 써라.",
+    `acts는 "후킹","한계","파손","원인","해결" 순서로 정확히 5개를 모두 넣어라. 마지막 해결 막까지 쓰고 JSON을 닫아라.`,
     "위 분야 설명의 예시는 참고만 하고 그대로 반복하지 마라.",
   ];
   if (avoid.length > 0) {
@@ -283,8 +321,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const started = Date.now();
-    // Vercel maxDuration 60초 안에서 시도별 시간을 제한한다
-    const budget = (ms: number) => Math.max(4_000, Math.min(ms, 52_000 - (Date.now() - started)));
+    // Vercel maxDuration 60초 안에서 시도별 시간을 제한한다.
+    // 전체 마감 50초를 넘기지 않는다: 마감 뒤에 억지로 4초를 얹으면
+    // 플랫폼 타임아웃(60초)이 먼저 걸려 502가 되므로, 남은 시간이 부족하면 시도를 건너뛴다.
+    const DEADLINE_MS = 50_000;
+    const budget = (ms: number) => Math.min(ms, DEADLINE_MS - (Date.now() - started));
     let best: PlanBody | null = null;
     let bestScore = -Infinity;
 
@@ -293,7 +334,10 @@ export async function POST(req: NextRequest) {
       if (asked !== "" || !repeats(picked.topic, avoid)) {
         const score = planScore(picked);
         logger.info(`[StudioPlan] ${tag} 품질=${score} acts=${picked.acts.length} topic=${picked.topic}`);
-        if (score > bestScore) {
+        // 외국어가 없는 5막안은 점수와 무관하게 4막 이하 안보다 항상 우선한다
+        const preferFive =
+          picked.acts.length === 5 && (!best || best.acts.length < 5) && foreignWords(picked).length === 0;
+        if (score > bestScore || preferFive) {
           best = picked;
           bestScore = score;
         }
@@ -302,32 +346,125 @@ export async function POST(req: NextRequest) {
       }
     };
 
-    const attempt = async (model: string, timeoutMs: number, maxTokens: number, tag: string) => {
+    // 클로저 안에서만 갱신되는 best는 바깥 흐름에서 null로 좁혀지므로 getter로 읽는다
+    const getBest = (): PlanBody | null => best;
+
+    const attempt = async (model: string, requestedMs: number, maxTokens: number, tag: string) => {
+      const timeoutMs = budget(requestedMs);
+      if (timeoutMs < 2_500) {
+        logger.warn(`[StudioPlan] ${tag} 시간 예산 초과로 시도 생략 (경과 ${Date.now() - started}ms)`);
+        return;
+      }
+      const attemptStarted = Date.now();
       try {
-        const raw = await ask(model, buildPrompt(), budget(timeoutMs), maxTokens);
+        const raw = await ask(model, buildPrompt(), timeoutMs, maxTokens);
+        logger.info(`[StudioPlan] ${tag} 응답 ${Date.now() - attemptStarted}ms`);
         consider(normalize(raw, asked), tag);
       } catch (error) {
         const reason = error instanceof Error ? error.message : "알 수 없는 오류";
-        logger.warn(`[StudioPlan] ${tag} 실패: ` + reason, error);
+        logger.warn(`[StudioPlan] ${tag} 실패 (${Date.now() - attemptStarted}ms): ` + reason, error);
       }
     };
 
+    // 전체 대본이 아니라 빠진 막 하나만 다시 써서 5막으로 보정한다 (4막안 전용)
+    const repairMissing = async (plan: PlanBody, tag: string) => {
+      const label = missingLabel(plan);
+      const timeoutMs = budget(8_000);
+      if (timeoutMs < 2_500) {
+        logger.warn(`[StudioPlan] ${tag} 시간 예산 초과로 보정 생략 (경과 ${Date.now() - started}ms)`);
+        return;
+      }
+      const repairStarted = Date.now();
+      const prompt = [
+        `주제: ${plan.topic}`,
+        `제목: ${plan.title}`,
+        `이미 있는 막: ${plan.acts.map((a) => a.label).join(", ")}`,
+        `빠진 막 "${label}" 하나만 써라. 기존 막과 같은 주제·용어를 이어 쓰고 반복하지 마라.`,
+        `기존 대본 참고: ${plan.acts.map((a) => `[${a.label}] ${a.narration}`).join(" ")}`,
+      ].join("\n");
+      try {
+        const raw = (await chatJson<unknown>({
+          system: REPAIR_SYSTEM,
+          user: prompt,
+          temperature: 0.7,
+          maxTokens: 500,
+          timeoutMs,
+          attempts: 1,
+          model: PRIMARY_MODEL,
+        })) as Record<string, unknown>;
+        const row = (raw ?? {}) as Record<string, unknown>;
+        const act: PlanAct = {
+          label: label,
+          title: cleanText(row.title, 40) || label,
+          narration: cleanText(row.narration, 240),
+        };
+        const acts = [...plan.acts];
+        const at = Math.min(CANONICAL_LABELS.indexOf(label), acts.length);
+        acts.splice(at, 0, act);
+        const repaired: PlanBody = { ...plan, acts };
+        // 보정막도 명세(45~80자·두 문장·다큐 말투·외국어 없음)를 지켜야 채택한다
+        if (
+          act.narration.length >= 45 &&
+          act.narration.length <= 80 &&
+          sentenceTerminators(act.narration) === 2 &&
+          isDocumentaryNarration(act.narration) &&
+          !/^(이는|이로|이것은|그것은)/.test(act.narration) &&
+          foreignWords({ ...plan, acts: [act] }).length === 0
+        ) {
+          logger.info(`[StudioPlan] ${tag} 보정 성공 (${Date.now() - repairStarted}ms) label=${label}`);
+          consider(repaired, tag);
+        } else {
+          logger.warn(`[StudioPlan] ${tag} 보정막 명세 미달: ${act.narration.length}자 "${act.narration.slice(0, 40)}"`);
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "알 수 없는 오류";
+        logger.warn(`[StudioPlan] ${tag} 보정 실패 (${Date.now() - repairStarted}ms): ` + reason, error);
+      }
+    };
+
+    // 출력 분량은 명세(막당 80자)로 상한이 정해져 있어 1500토큰이면 충분하다.
+    // 2400토큰 상한은 장황한 출력을 허용해 절단·지연·막 누락을 키웠다.
     // 1) 주 모델: 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
-    await attempt(PRIMARY_MODEL, 20_000, 2400, "primary");
+    await attempt(PRIMARY_MODEL, 20_000, 1500, "primary");
+    // 1-b) 4막이 돌아오면 전체를 다시 쓰기 전에 빠진 막만 보정한다
+    {
+      const b = getBest();
+      if (b && b.acts.length < 5) await repairMissing(b, "repair(primary)");
+    }
     // 2) 결과가 없거나 5막·분량·한글 규칙을 지키지 못하면 새 탐색 방향으로 다시
-    if (!best || !isGoodPlan(best)) {
-      await attempt(RETRY_MODEL, 12_000, 2400, "retry");
+    {
+      const b = getBest();
+      if (!b || !isGoodPlan(b)) await attempt(RETRY_MODEL, 12_000, 1500, "retry");
+    }
+    {
+      const b = getBest();
+      if (b && b.acts.length < 5) await repairMissing(b, "repair(retry)");
     }
     // 3) 그래도 부족하면 마지막으로 한 번 더
-    if (!best || !isGoodPlan(best)) {
-      await attempt(FALLBACK_MODEL, 10_000, 2400, "fallback");
+    {
+      const b = getBest();
+      if (!b || !isGoodPlan(b)) await attempt(FALLBACK_MODEL, 10_000, 1500, "fallback");
+    }
+    {
+      const b = getBest();
+      if (b && b.acts.length < 5) await repairMissing(b, "repair(fallback)");
     }
 
-    const plan: PlanBody | null = best;
-    if (!plan) {
-      return NextResponse.json({ error: "대본 생성 실패" }, { status: 502, headers: CORS });
+    const plan: PlanBody | null = getBest();
+    // 5막 미만은 절대 내보내지 않는다. 4막을 살리면 클라이언트가 검증을 통과한 것처럼 렌더링한다.
+    if (!plan || plan.acts.length !== 5) {
+      logger.warn(
+        `[StudioPlan] 최종 실패 acts=${plan?.acts.length ?? 0} 경과=${Date.now() - started}ms`,
+      );
+      return NextResponse.json(
+        { error: "대본 생성 실패" },
+        { status: 502, headers: { ...CORS, "X-Plan-Duration-Ms": String(Date.now() - started) } },
+      );
     }
-    return NextResponse.json({ ok: true, plan }, { headers: CORS });
+    return NextResponse.json(
+      { ok: true, plan },
+      { headers: { ...CORS, "X-Plan-Duration-Ms": String(Date.now() - started) } },
+    );
   } catch (error) {
     const reason = error instanceof Error ? error.message : "알 수 없는 오류";
     logger.warn("[StudioPlan] LLM 실패: " + reason, error);
