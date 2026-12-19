@@ -617,7 +617,7 @@ function Studio() {
             )}
           </div>
 
-          <div className="flex justify-center">
+          <div className="flex justify-center lg:sticky lg:top-4">
             <div className="w-full max-w-[400px] space-y-4">
               {!empty ? (
                 <>
@@ -670,13 +670,18 @@ function Studio() {
                       <span className="truncate font-mono-hud text-[11px] tracking-wider text-slate-500">
                         {scene!.label}
                       </span>
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                      <span className="shrink-0 font-mono-hud text-[10px] tracking-wider text-slate-600">
+                        ACT {scene!.part}/{script.scenes.length}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                         <button
                           onClick={() => {
                             if (voiceOn) stopAll();
                             setVoiceOn((v) => !v);
                           }}
-                          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                          className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                             voiceOn
                               ? 'border-cyan-300/40 text-cyan-200'
                               : 'border-white/15 text-slate-400 hover:text-slate-200'
@@ -688,7 +693,7 @@ function Studio() {
                         </button>
                         <button
                           onClick={() => setClean(true)}
-                          className="flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-300/40 hover:text-cyan-200"
+                          className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-300/40 hover:text-cyan-200"
                         >
                           <Maximize2 size={13} />
                           크게
@@ -696,7 +701,7 @@ function Studio() {
                         <button
                           onClick={handleSave}
                           disabled={saving}
-                          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                          className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                             savedOk
                               ? 'border-emerald-400/40 text-emerald-300'
                               : 'border-white/15 text-slate-300 hover:border-cyan-300/40 hover:text-cyan-200'
@@ -707,7 +712,7 @@ function Studio() {
                         </button>
                         <button
                           onClick={() => setMusicOn((m) => !m)}
-                          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                          className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                             musicOn
                               ? 'border-cyan-300/40 text-cyan-200'
                               : 'border-white/15 text-slate-400 hover:text-slate-200'
@@ -719,14 +724,15 @@ function Studio() {
                         </button>
                         <button
                           onClick={handleExport}
-                          className="flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-300/40 hover:text-cyan-200"
+                          className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-300/40 hover:text-cyan-200"
                         >
                           <FileText size={13} />
                           대본
                         </button>
                         <button
                           onClick={handleVideoExport}
-                          className="flex items-center gap-1.5 rounded-lg border border-cyan-300/40 bg-cyan-400/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-300/70 hover:bg-cyan-400/20"
+                          disabled={exporting}
+                          className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-cyan-300/60 bg-cyan-400/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-100 transition enabled:hover:border-cyan-300/80 enabled:hover:bg-cyan-400/25 disabled:opacity-40"
                         >
                           <Video size={13} />
                           영상
@@ -734,12 +740,11 @@ function Studio() {
                         <button
                           onClick={handleCosmosExport}
                           disabled={cosmosBusy || !script}
-                          className="flex items-center gap-1.5 rounded-lg border border-violet-300/40 bg-violet-400/10 px-2.5 py-1.5 text-xs font-semibold text-violet-200 transition enabled:hover:border-violet-300/70 disabled:opacity-40"
+                          className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-violet-300/40 bg-violet-400/10 px-2.5 py-1.5 text-xs font-semibold text-violet-200 transition enabled:hover:border-violet-300/70 disabled:opacity-40"
                         >
                           {cosmosBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
                           Cosmos AI 영상
                         </button>
-                      </div>
                     </div>
 
                     {exportFile && (
@@ -765,10 +770,17 @@ function Studio() {
                 </>
               ) : (
                 <div
-                  className="flex w-full flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-center"
+                  className="relative flex w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-center"
                   style={{ aspectRatio: '9 / 16' }}
                 >
-                  <Film size={32} className="text-slate-600" />
+                  {busy && (
+                    <div className="animate-shimmer pointer-events-none absolute inset-0" aria-hidden="true" />
+                  )}
+                  {busy ? (
+                    <Loader2 size={32} className="animate-spin text-cyan-300" />
+                  ) : (
+                    <Film size={32} className="text-slate-600" />
+                  )}
                   <div className="max-w-[250px] px-4">
                     <p className="font-ko text-base text-slate-300">
                       {busy ? '대본을 쓰고 있습니다' : '아직 영상이 없습니다'}
