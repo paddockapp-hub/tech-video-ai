@@ -46,29 +46,29 @@ export function createPostFx(
     // which keeps the metal crisp instead of washing the frame out.
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      options.bloom ?? 0.65,
-      0.45,
-      0.86,
+      options.bloom ?? 0.7,
+      0.5,
+      0.82,
     );
     composer.addPass(bloom);
 
     // Vignette pulls the eye to the subject, the way a shot is lit on set.
     const vignette = new ShaderPass(VignetteShader);
-    vignette.uniforms.offset.value = 0.92;
-    vignette.uniforms.darkness.value = 0.72;
+    vignette.uniforms.offset.value = 0.88;
+    vignette.uniforms.darkness.value = 0.68;
     composer.addPass(vignette);
 
     // Film grain for a documentary look.
-    const film = new FilmPass(options.grain ?? 0.22, false);
+    const film = new FilmPass(options.grain ?? 0.25, false);
     composer.addPass(film);
 
     // Cinematic grade: slight contrast lift, a touch of saturation and a cool
     // shadow tint so the car reads against the dark stage.
     const grade = new ShaderPass(ColorCorrectionShader);
     const g = options.grade;
-    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.14, 1.14, 1.16]));
-    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.1, 1.08, 1.04]));
-    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.014, 0.014, 0.026]));
+    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.18, 1.18, 1.2]));
+    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.12, 1.1, 1.06]));
+    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.018, 0.018, 0.032]));
     composer.addPass(grade);
 
     composer.addPass(new OutputPass());

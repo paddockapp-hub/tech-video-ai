@@ -46,13 +46,13 @@ const smoothstep = (a: number, b: number, x: number) => {
  * settle from the wide shot, hold on the detail, then release for the next act.
  */
 export function focusWeight(progress: number): number {
-  return smoothstep(0.1, 0.42, progress) * (1 - smoothstep(0.74, 0.96, progress));
+  return smoothstep(0.08, 0.38, progress) * (1 - smoothstep(0.78, 0.94, progress));
 }
 
 // Per-act push-in strength. Acts 3–4 are the close inspections; the open and the
 // close of the film stay wide enough that the whole subject still reads, which is
 // what a studio render does before it cuts in.
-export const ACT_ZOOM: Record<number, number> = { 1: 0.3, 2: 0.34, 3: 0.62, 4: 0.62, 5: 0.34 };
+export const ACT_ZOOM: Record<number, number> = { 1: 0.35, 2: 0.4, 3: 0.75, 4: 0.75, 5: 0.4 };
 
 /**
  * Deterministic camera position for an act. Shared by the live stage and the

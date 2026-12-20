@@ -35,11 +35,11 @@ export function pickMotif(topic: string): string {
 
 /** 5막 카메라 동선 — 첫 컷은 와이드, 3~4막은 디테일로 파고든다. */
 const ACT_POSES: Record<number, { from: CamPose; to: CamPose }> = {
-  1: { from: { r: 11.4, theta: -0.72, phi: 1.36 }, to: { r: 9.3, theta: 0.16, phi: 1.4 } },
-  2: { from: { r: 9.3, theta: 0.16, phi: 1.4 }, to: { r: 10.1, theta: 1.02, phi: 1.44 } },
-  3: { from: { r: 10.1, theta: 1.02, phi: 1.44 }, to: { r: 8.4, theta: 0.16, phi: 1.38 } },
-  4: { from: { r: 8.4, theta: 0.16, phi: 1.38 }, to: { r: 7.7, theta: -0.54, phi: 1.42 } },
-  5: { from: { r: 10.4, theta: -1.02, phi: 1.36 }, to: { r: 12.6, theta: -1.56, phi: 1.5 } },
+  1: { from: { r: 11.0, theta: -0.72, phi: 1.36 }, to: { r: 8.9, theta: 0.16, phi: 1.4 } },
+  2: { from: { r: 8.9, theta: 0.16, phi: 1.4 }, to: { r: 9.6, theta: 1.02, phi: 1.44 } },
+  3: { from: { r: 9.6, theta: 1.02, phi: 1.44 }, to: { r: 7.9, theta: 0.16, phi: 1.38 } },
+  4: { from: { r: 7.9, theta: 0.16, phi: 1.38 }, to: { r: 7.2, theta: -0.54, phi: 1.42 } },
+  5: { from: { r: 10.0, theta: -1.02, phi: 1.36 }, to: { r: 12.2, theta: -1.56, phi: 1.5 } },
 };
 
 export interface ForgeStageOptions {
@@ -83,7 +83,7 @@ export class ForgeStage {
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
     // Same shadow filter as the MP4 renderer, so the preview matches the export.
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

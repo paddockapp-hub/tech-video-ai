@@ -213,11 +213,11 @@ export function lookForTopic(topic: string, motif = 'generic'): Look {
     ground,
     floor: ground,
     fog: hslHex(bgHue - 6, 38, 64),
-    bloom: 0.16 + rand() * 0.1,
-    grain: 0.04 + rand() * 0.03,
-    orbit: (rand() - 0.5) * 0.6,
+    bloom: 0.22 + rand() * 0.12,
+    grain: 0.05 + rand() * 0.04,
+    orbit: (rand() - 0.5) * 0.8,
     variant: rand(),
-    zoom: 0.86 + rand() * 0.3,
+    zoom: 0.9 + rand() * 0.4,
   };
 
   if (cache.size > 80) cache.clear();
