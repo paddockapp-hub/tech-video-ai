@@ -54,20 +54,47 @@ function repairJson(text: string): string {
     .replace(/,\s*([}\]])/g, "$1");
 }
 
+/**
+ * 출력 토큰 상한에 걸려 JSON이 중간에 잘린 경우, 완성된 막 객체만 꺼내 쓴다.
+ * (topic/title + "label"·"title"·"narration"이 모두 닫힌 객체만 수집한다)
+ */
+function salvageTruncatedJson(body: string): unknown {
+  const text = repairJson(body);
+  const actsStart = text.indexOf('"acts"');
+  if (actsStart === -1) return null;
+  const header = text.slice(0, actsStart);
+  const topic = header.match(/"topic"\s*:\s*"([^"]*)"/)?.[1];
+  const title = header.match(/"title"\s*:\s*"([^"]*)"/)?.[1];
+  const acts: { label: string; title: string; narration: string }[] = [];
+  const actRe =
+    /\{\s*"label"\s*:\s*"([^"]*)"\s*,\s*"title"\s*:\s*"([^"]*)"\s*,\s*"narration"\s*:\s*"([^"]*)"\s*\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = actRe.exec(text)) !== null) {
+    acts.push({ label: m[1], title: m[2], narration: m[3] });
+  }
+  if (acts.length === 0) return null;
+  return { topic, title, acts };
+}
+
 /** 응답 텍스트에서 첫 JSON 객체만 뽑아낸다 (코드펜스·설명 문장·따옴표 오타 허용) */
 export function extractJson(raw: string): unknown {
   const cleaned = raw.replace(/```(?:json)?/gi, "").trim();
   const start = cleaned.indexOf("{");
+  if (start === -1) throw new Error("LLM 응답에 JSON이 없습니다");
   const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end <= start) throw new Error("LLM 응답에 JSON이 없습니다");
-
-  const body = cleaned.slice(start, end + 1);
+  // 잘린 응답은 마지막 } 뒤가 없어 end <= start가 될 수 있으니 끝까지 잘라 쓴다
+  const body = end > start ? cleaned.slice(start, end + 1) : cleaned.slice(start);
   try {
     return JSON.parse(body);
   } catch {
     try {
       return JSON.parse(repairJson(body));
     } catch {
+      const salvaged = salvageTruncatedJson(body);
+      if (salvaged) {
+        logger.warn("[LLM] 잘린 JSON에서 완성된 부분만 복구");
+        return salvaged;
+      }
       logger.warn("[LLM] JSON 파싱 실패 원문: " + body.slice(0, 500));
       throw new Error("LLM 응답 JSON 형식 오류");
     }
@@ -142,10 +169,12 @@ export async function chatJson<T>(opts: ChatOptions): Promise<T> {
       if (res.status !== 429 && res.status < 500) break;
     } catch (error) {
       lastError = error instanceof Error ? error.message : "LLM 연결 실패";
+      // 시간 초과는 다시 걸어도 같은 시간만 쓰므로 재시도하지 않는다 (429만 짧게 재시도)
+      if (error instanceof Error && (error.name === "AbortError" || /aborted/i.test(error.message))) break;
     } finally {
       clearTimeout(timer);
     }
-    if (attempt < attempts - 1) await new Promise((r) => setTimeout(r, 500));
+    if (attempt < attempts - 1) await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
   }
 
   throw new Error(lastError);

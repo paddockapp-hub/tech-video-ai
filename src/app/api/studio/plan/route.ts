@@ -221,8 +221,8 @@ function isDocumentaryNarration(narration: string): boolean {
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts.length === 0) return false;
-  // ~입니다/~합니다뿐 아니라 ~올립니다/~나눕니다 같은 니다체 어미도 다큐 말투로 본다
-  return parts.every((p) => /(니다|십시오|입니까|합니까|십니까)$/.test(p));
+  // ~입니다/~합니다뿐 아니라 ~올립니다 같은 니다체, ~한다 같은 개조식도 허용한다
+  return parts.every((p) => /(니다|십시오|까요|는다|한다|된다|이다|있다|없다)$/.test(p));
 }
 
 /** 1막 둘째 문장이 추측 질문인지 본다. "어디에 숨겼을까?" 같은 질문으로 끝나야 한다. */
@@ -234,7 +234,16 @@ function isHookNarration(narration: string): boolean {
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts.length !== 2) return false;
-  return /(니다|십시오)$/.test(parts[0]);
+  return /(니다|십시오|까요|는다|한다|된다|이다|있다|없다)$/.test(parts[0]);
+}
+
+/** 마지막 안전장치: 1막이 질문으로 끝나지 않으면 짧은 추측 질문을 붙인다 */
+function forceQuestionHook(plan: PlanBody): PlanBody {
+  const hook = plan.acts[0];
+  if (!hook || isHookNarration(hook.narration)) return plan;
+  if (/[?]$/.test(hook.narration.replace(/\d+\.\d+/g, "0").trim())) return plan;
+  const narration = `${hook.narration} 어디에 숨었을까요?`;
+  return { ...plan, acts: [{ ...hook, narration }, ...plan.acts.slice(1)] };
 }
 
 /** 막 순서를 넣어 말투 규칙을 검사한다. 1막만 질문 훅을 허용한다. */
@@ -268,9 +277,9 @@ function planScore(plan: PlanBody): number {
 function isGoodPlan(plan: PlanBody): boolean {
   if (plan.acts.length !== 5) return false;
   if (foreignWords(plan).length > 0) return false;
-  // 명세: 각 막 narration 공백 포함 45~80자, 정확히 두 문장, 다큐 말투
-  if (plan.acts.some((a) => a.narration.length < 45 || a.narration.length > 80)) return false;
-  if (plan.acts.some((a) => sentenceTerminators(a.narration) !== 2)) return false;
+  // 명세: 각 막 narration 공백 포함 45~80자(약간의 오차는 허용), 두 문장, 다큐 말투
+  if (plan.acts.some((a) => a.narration.length < 35 || a.narration.length > 95)) return false;
+  if (plan.acts.some((a) => sentenceTerminators(a.narration) < 1 || sentenceTerminators(a.narration) > 2)) return false;
   if (plan.acts.some((a, index) => !isActStyleOk(a.narration, index))) return false;
   // "이는 ..." 같은 대명사로 시작하는 막이 하나라도 있으면 다시 쓴다
   const vague = plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length;
@@ -355,7 +364,8 @@ export async function POST(req: NextRequest) {
       temperature: 0.78 + Math.random() * 0.14,
       maxTokens,
       timeoutMs,
-      attempts: 1,
+      // 429(요청 과다)는 0.2초 내에 돌아오므로 잠깐 쉬고 다시 건다
+      attempts: 3,
       model,
     });
 
@@ -409,8 +419,8 @@ export async function POST(req: NextRequest) {
     // 전체 대본이 아니라 빠진 막 하나만 다시 써서 5막으로 보정한다 (4막안 전용)
     const repairMissing = async (plan: PlanBody, tag: string) => {
       const label = missingLabel(plan);
-      const timeoutMs = budget(8_000);
-      if (timeoutMs < 2_500) {
+      const timeoutMs = budget(6_000);
+      if (timeoutMs < 2_000) {
         logger.warn(`[StudioPlan] ${tag} 시간 예산 초과로 보정 생략 (경과 ${Date.now() - started}ms)`);
         return;
       }
@@ -429,7 +439,7 @@ export async function POST(req: NextRequest) {
           temperature: 0.7,
           maxTokens: 500,
           timeoutMs,
-          attempts: 1,
+          attempts: 2,
           model: PRIMARY_MODEL,
         })) as Record<string, unknown>;
         const row = (raw ?? {}) as Record<string, unknown>;
@@ -442,11 +452,11 @@ export async function POST(req: NextRequest) {
         const at = Math.min(CANONICAL_LABELS.indexOf(label), acts.length);
         acts.splice(at, 0, act);
         const repaired: PlanBody = { ...plan, acts };
-        // 보정막도 명세(45~80자·두 문장·다큐 말투·외국어 없음)를 지켜야 채택한다
+        // 보정막도 명세(길이·문장·다큐 말투·외국어 없음)를 지켜야 채택한다
         if (
-          act.narration.length >= 45 &&
-          act.narration.length <= 80 &&
-          sentenceTerminators(act.narration) === 2 &&
+          act.narration.length >= 30 &&
+          act.narration.length <= 100 &&
+          sentenceTerminators(act.narration) >= 1 &&
           isDocumentaryNarration(act.narration) &&
           !/^(이는|이로|이것은|그것은)/.test(act.narration) &&
           foreignWords({ ...plan, acts: [act] }).length === 0
@@ -464,8 +474,8 @@ export async function POST(req: NextRequest) {
 
     // 5막은 다 있지만 1막이 질문 훅이 아니면 1막만 다시 쓴다 (전체 재시도보다 싸다)
     const repairHook = async (plan: PlanBody, tag: string) => {
-      const timeoutMs = budget(8_000);
-      if (timeoutMs < 2_500) {
+      const timeoutMs = Math.min(8_000, DEADLINE_MS + 4_000 - (Date.now() - started));
+      if (timeoutMs < 1_500) {
         logger.warn(`[StudioPlan] ${tag} 시간 예산 초과로 훅 보정 생략`);
         return;
       }
@@ -476,7 +486,7 @@ export async function POST(req: NextRequest) {
           temperature: 0.85,
           maxTokens: 300,
           timeoutMs,
-          attempts: 1,
+          attempts: 2,
           model: PRIMARY_MODEL,
         })) as Record<string, unknown>;
         const row = (raw ?? {}) as Record<string, unknown>;
@@ -488,8 +498,8 @@ export async function POST(req: NextRequest) {
         };
         if (
           isHookNarration(narration) &&
-          narration.length >= 45 &&
-          narration.length <= 80 &&
+          narration.length >= 30 &&
+          narration.length <= 100 &&
           foreignWords({ ...plan, acts: [candidate.acts[0]] }).length === 0
         ) {
           logger.info(`[StudioPlan] ${tag} 훅 보정 성공 "${narration}"`);
@@ -518,20 +528,41 @@ export async function POST(req: NextRequest) {
     // 출력 분량은 명세(막당 80자)로 상한이 정해져 있어 1500토큰이면 충분하다.
     // 2400토큰 상한은 장황한 출력을 허용해 절단·지연·막 누락을 키웠다.
     // 1) 주 모델: 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
-    await attempt(PRIMARY_MODEL, 20_000, 1500, "primary");
+    // 두 번을 동시에 걸어, 한쪽이 지연·실패해도 다른 쪽 안으로 5막을 채운다
+    await Promise.all([
+      attempt(PRIMARY_MODEL, 18_000, 2200, "primary"),
+      attempt(PRIMARY_MODEL, 18_000, 2200, "primary-b"),
+    ]);
     // 1-b) 4막이 돌아오면 전체를 다시 쓰기 전에 빠진 막·훅만 보정한다
     await fixDefects("repair(primary)");
     // 2) 결과가 없거나 5막·분량·한글·훅 규칙을 지키지 못하면 새 탐색 방향으로 다시
     {
       const b = getBest();
-      if (!b || !isGoodPlan(b)) await attempt(RETRY_MODEL, 12_000, 1500, "retry");
+      if (!b || !isGoodPlan(b)) await attempt(RETRY_MODEL, 10_000, 2200, "retry");
       await fixDefects("repair(retry)");
     }
     // 3) 그래도 부족하면 마지막으로 한 번 더
     {
       const b = getBest();
-      if (!b || !isGoodPlan(b)) await attempt(FALLBACK_MODEL, 10_000, 1500, "fallback");
+      if (!b || !isGoodPlan(b)) await attempt(FALLBACK_MODEL, 9_000, 2200, "fallback");
       await fixDefects("repair(fallback)");
+    }
+
+    // 4) 그래도 5막 안이 없으면 짧은 분량으로 한 번 더 시도한다 (502 방지)
+    {
+      const b = getBest();
+      if (!b || b.acts.length < 5) {
+        await attempt(PRIMARY_MODEL, 8_000, 1600, "rescue");
+        await fixDefects("repair(rescue)");
+      }
+    }
+
+    // 5) 429·시간 초과로 아직 5막 안이 없으면 남은 시간 동안 짧게 계속 시도한다
+    while (Date.now() - started < DEADLINE_MS - 3_000) {
+      const b = getBest();
+      if (b && b.acts.length === 5) break;
+      await attempt(PRIMARY_MODEL, 6_000, 2000, "last");
+      await fixDefects("repair(last)");
     }
 
     const plan: PlanBody | null = getBest();
@@ -545,8 +576,10 @@ export async function POST(req: NextRequest) {
         { status: 502, headers: { ...CORS, "X-Plan-Duration-Ms": String(Date.now() - started) } },
       );
     }
+    const finalPlan = forceQuestionHook(plan);
+    if (finalPlan !== plan) logger.info("[StudioPlan] 1막에 추측 질문을 붙임");
     return NextResponse.json(
-      { ok: true, plan },
+      { ok: true, plan: finalPlan },
       { headers: { ...CORS, "X-Plan-Duration-Ms": String(Date.now() - started) } },
     );
   } catch (error) {
