@@ -225,6 +225,23 @@ function isDocumentaryNarration(narration: string): boolean {
   return parts.every((p) => /(니다|십시오|입니까|합니까|십니까)$/.test(p));
 }
 
+/** 1막 둘째 문장이 추측 질문인지 본다. "어디에 숨겼을까?" 같은 질문으로 끝나야 한다. */
+function isHookNarration(narration: string): boolean {
+  const plain = narration.replace(/\d+\.\d+/g, "0").trim();
+  if (!/[?]$/.test(plain)) return false;
+  const parts = plain
+    .split(/[.!?]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length !== 2) return false;
+  return /(니다|십시오)$/.test(parts[0]);
+}
+
+/** 막 순서를 넣어 말투 규칙을 검사한다. 1막만 질문 훅을 허용한다. */
+function isActStyleOk(narration: string, index: number): boolean {
+  return index === 0 ? isHookNarration(narration) : isDocumentaryNarration(narration);
+}
+
 /** 5막·분량·한글 규칙을 잘 지킨 대본일수록 높은 점수 */
 function planScore(plan: PlanBody): number {
   let score = 0;
@@ -233,14 +250,14 @@ function planScore(plan: PlanBody): number {
   const foreign = foreignWords(plan);
   if (foreign.length === 0) score += 3;
   score -= foreign.length * 8;
-  for (const act of plan.acts) {
+  plan.acts.forEach((act, index) => {
     const n = act.narration.length;
     if (n >= 45 && n <= 80) score += 1.5;
     else if (n >= 30 && n <= 100) score += 0.5;
     if (n < 28 || n > 115) score -= 2;
     if (sentenceTerminators(act.narration) !== 2) score -= 2;
-    if (!isDocumentaryNarration(act.narration)) score -= 2;
-  }
+    if (!isActStyleOk(act.narration, index)) score -= index === 0 ? 4 : 2;
+  });
   score -= plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length * 3;
   score += plan.acts.filter((a) => /\d/.test(a.narration)).length * 0.5;
   if (plan.topic.length >= 8 && plan.topic.length <= 28) score += 1;
@@ -254,7 +271,7 @@ function isGoodPlan(plan: PlanBody): boolean {
   // 명세: 각 막 narration 공백 포함 45~80자, 정확히 두 문장, 다큐 말투
   if (plan.acts.some((a) => a.narration.length < 45 || a.narration.length > 80)) return false;
   if (plan.acts.some((a) => sentenceTerminators(a.narration) !== 2)) return false;
-  if (plan.acts.some((a) => !isDocumentaryNarration(a.narration))) return false;
+  if (plan.acts.some((a, index) => !isActStyleOk(a.narration, index))) return false;
   // "이는 ..." 같은 대명사로 시작하는 막이 하나라도 있으면 다시 쓴다
   const vague = plan.acts.filter((a) => /^(이는|이로|이것은|그것은)/.test(a.narration)).length;
   if (vague >= 1) return false;
@@ -262,6 +279,12 @@ function isGoodPlan(plan: PlanBody): boolean {
 }
 
 const CANONICAL_LABELS = ["후킹", "한계", "파손", "원인", "해결"];
+
+const REPAIR_HOOK_SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작가입니다.
+1막 후킹 하나만 다시 씁니다. 정확히 두 문장으로 쓰고, 첫 문장은 시청자가 매일 하는 구체적인 행동을 2인칭으로 말하며 다큐 말투(~습니다, ~합니다)로 끝냅니다.
+둘째 문장은 "어디에 숨겼을까?" 같은 추측 질문으로 끝내고, 답은 밝히지 않습니다.
+공백 포함 45~80자, 순수 한글과 숫자·단위만 씁니다. 숫자와 단위를 최소 하나 넣습니다. JSON 객체 하나만 출력합니다.
+형식: {"title":"...","narration":"..."}`;
 
 const REPAIR_SYSTEM = `당신은 한국어 공학 다큐멘터리 숏츠의 수석 작가입니다.
 빠진 막 하나만 씁니다. narration은 반드시 정확히 두 문장, 공백 포함 45~80자로 쓰고,
@@ -465,6 +488,48 @@ export async function POST(req: NextRequest) {
     {
       const b = getBest();
       if (b && b.acts.length < 5) await repairMissing(b, "repair(fallback)");
+    }
+
+    // 5막은 다 있지만 1막이 질문 훅이 아니면 1막만 다시 쓴다
+    {
+      const b = getBest();
+      if (b && b.acts.length === 5 && !isHookNarration(b.acts[0].narration)) {
+        const timeoutMs = budget(8_000);
+        if (timeoutMs >= 2_500) {
+          try {
+            const raw = (await chatJson<unknown>({
+              system: REPAIR_HOOK_SYSTEM,
+              user: `주제: ${b.topic}\n제목: ${b.title}\n기존 1막: ${b.acts[0].narration}\n2막 내용: ${b.acts[1].narration}`,
+              temperature: 0.8,
+              maxTokens: 300,
+              timeoutMs,
+              attempts: 1,
+              model: PRIMARY_MODEL,
+            })) as Record<string, unknown>;
+            const row = (raw ?? {}) as Record<string, unknown>;
+            const narration = cleanText(row.narration, 240);
+            const title = cleanText(row.title, 40) || b.acts[0].title;
+            const candidate: PlanBody = {
+              ...b,
+              acts: [{ ...b.acts[0], title, narration }, ...b.acts.slice(1)],
+            };
+            if (
+              isHookNarration(narration) &&
+              narration.length >= 45 &&
+              narration.length <= 80 &&
+              foreignWords({ ...b, acts: [candidate.acts[0]] }).length === 0
+            ) {
+              logger.info(`[StudioPlan] 훅 보정 성공 "${narration}"`);
+              consider(candidate, "repair(hook)");
+            } else {
+              logger.warn(`[StudioPlan] 훅 보정 미달 "${narration.slice(0, 40)}"`);
+            }
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : "알 수 없는 오류";
+            logger.warn("[StudioPlan] 훅 보정 실패: " + reason, error);
+          }
+        }
+      }
     }
 
     const plan: PlanBody | null = getBest();

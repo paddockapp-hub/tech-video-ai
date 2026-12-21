@@ -27,10 +27,11 @@ export const FIELDS: { id: FieldId; label: string }[] = [
 ];
 
 /** The deployed site that serves the plan route for other origins (Lovable). */
-const PLATFORM =
+const PLATFORM = (
   (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_STUDIO_API_URL) ||
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_STUDIO_API_URL ||
-  'https://tech-video-ai.vercel.app';
+  'https://tech-video-ai.vercel.app'
+).replace(/\/$/, '');
 
 /** fetch에 상한을 둔다. 서버가 멈춘 채 응답하지 않으면 다음 엔드포인트로 넘어간다. */
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 58_000): Promise<Response> {
