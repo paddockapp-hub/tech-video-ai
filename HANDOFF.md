@@ -2,13 +2,13 @@
 
 ## 지금 상태 한 줄
 
-Vercel 앱(`https://tech-video-ai.vercel.app`)은 이미 배포 완료. **Lovable 앱 이식 작업은 코드 작성·타입체크·빌드까지 끝났고, 푸시와 설정만 남았습니다.**
+Vercel 앱(`https://tech-video-ai.vercel.app`)은 배포 완료입니다. Lovable 앱(`paddockapp-hub/tech-video-ai1`)은 푸시 완료했고, 대본·TTS API는 기본으로 Vercel 주소를 호출합니다(`VITE_STUDIO_API_URL`로 변경 가능). Lovable 사이트 반영은 Lovable에서 Publish해야 합니다.
 
 ## 확인된 사실 (중요)
 
 - Lovable 프로젝트 코드는 `paddockapp-hub/tech-video-ai1` 저장소입니다. 로컬 사본: `lovable-app/` (부모 저장소 git에는 올라가지 않게 무시 처리함).
 - Lovable 앱은 **전부 브라우저에서 도는 정적 SPA**입니다. 그래서 로그인·크레딧·LLM은 Supabase(이미 연결됨)로 처리합니다.
-- Lovable 배포 사이트 `tech-video-ai.lovable.app`은 아직 **옛 버전**(영어 템플릿, 로그인 없음, TTS 404)입니다. 배포하지 않았습니다.
+- Lovable 배포 사이트 `tech-video-ai.lovable.app`은 정적 SPA라 `/api/...` 경로가 없습니다(404). 그래서 앱의 API 호출은 Vercel 주소를 씁니다.
 
 ## 이번에 코드로 넣은 것 (`lovable-app/`)
 
