@@ -462,74 +462,76 @@ export async function POST(req: NextRequest) {
       }
     };
 
+    // 5막은 다 있지만 1막이 질문 훅이 아니면 1막만 다시 쓴다 (전체 재시도보다 싸다)
+    const repairHook = async (plan: PlanBody, tag: string) => {
+      const timeoutMs = budget(8_000);
+      if (timeoutMs < 2_500) {
+        logger.warn(`[StudioPlan] ${tag} 시간 예산 초과로 훅 보정 생략`);
+        return;
+      }
+      try {
+        const raw = (await chatJson<unknown>({
+          system: REPAIR_HOOK_SYSTEM,
+          user: `주제: ${plan.topic}\n제목: ${plan.title}\n기존 1막: ${plan.acts[0].narration}\n2막 내용: ${plan.acts[1].narration}`,
+          temperature: 0.85,
+          maxTokens: 300,
+          timeoutMs,
+          attempts: 1,
+          model: PRIMARY_MODEL,
+        })) as Record<string, unknown>;
+        const row = (raw ?? {}) as Record<string, unknown>;
+        const narration = cleanText(row.narration, 240);
+        const title = cleanText(row.title, 40) || plan.acts[0].title;
+        const candidate: PlanBody = {
+          ...plan,
+          acts: [{ ...plan.acts[0], title, narration }, ...plan.acts.slice(1)],
+        };
+        if (
+          isHookNarration(narration) &&
+          narration.length >= 45 &&
+          narration.length <= 80 &&
+          foreignWords({ ...plan, acts: [candidate.acts[0]] }).length === 0
+        ) {
+          logger.info(`[StudioPlan] ${tag} 훅 보정 성공 "${narration}"`);
+          consider(candidate, tag);
+        } else {
+          logger.warn(`[StudioPlan] ${tag} 훅 보정 미달 "${narration.slice(0, 40)}"`);
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "알 수 없는 오류";
+        logger.warn(`[StudioPlan] ${tag} 훅 보정 실패: ` + reason, error);
+      }
+    };
+
+    // 5막안의 1막·기존 대본을 고치는 보정 단계
+    const fixDefects = async (tag: string) => {
+      let b = getBest();
+      if (b && b.acts.length < 5) {
+        await repairMissing(b, tag);
+        b = getBest();
+      }
+      if (b && b.acts.length === 5 && !isHookNarration(b.acts[0].narration)) {
+        await repairHook(b, tag);
+      }
+    };
+
     // 출력 분량은 명세(막당 80자)로 상한이 정해져 있어 1500토큰이면 충분하다.
     // 2400토큰 상한은 장황한 출력을 허용해 절단·지연·막 누락을 키웠다.
     // 1) 주 모델: 분야 설명을 읽고 주제를 직접 고르고 5막을 쓴다
     await attempt(PRIMARY_MODEL, 20_000, 1500, "primary");
-    // 1-b) 4막이 돌아오면 전체를 다시 쓰기 전에 빠진 막만 보정한다
-    {
-      const b = getBest();
-      if (b && b.acts.length < 5) await repairMissing(b, "repair(primary)");
-    }
-    // 2) 결과가 없거나 5막·분량·한글 규칙을 지키지 못하면 새 탐색 방향으로 다시
+    // 1-b) 4막이 돌아오면 전체를 다시 쓰기 전에 빠진 막·훅만 보정한다
+    await fixDefects("repair(primary)");
+    // 2) 결과가 없거나 5막·분량·한글·훅 규칙을 지키지 못하면 새 탐색 방향으로 다시
     {
       const b = getBest();
       if (!b || !isGoodPlan(b)) await attempt(RETRY_MODEL, 12_000, 1500, "retry");
-    }
-    {
-      const b = getBest();
-      if (b && b.acts.length < 5) await repairMissing(b, "repair(retry)");
+      await fixDefects("repair(retry)");
     }
     // 3) 그래도 부족하면 마지막으로 한 번 더
     {
       const b = getBest();
       if (!b || !isGoodPlan(b)) await attempt(FALLBACK_MODEL, 10_000, 1500, "fallback");
-    }
-    {
-      const b = getBest();
-      if (b && b.acts.length < 5) await repairMissing(b, "repair(fallback)");
-    }
-
-    // 5막은 다 있지만 1막이 질문 훅이 아니면 1막만 다시 쓴다
-    {
-      const b = getBest();
-      if (b && b.acts.length === 5 && !isHookNarration(b.acts[0].narration)) {
-        const timeoutMs = budget(8_000);
-        if (timeoutMs >= 2_500) {
-          try {
-            const raw = (await chatJson<unknown>({
-              system: REPAIR_HOOK_SYSTEM,
-              user: `주제: ${b.topic}\n제목: ${b.title}\n기존 1막: ${b.acts[0].narration}\n2막 내용: ${b.acts[1].narration}`,
-              temperature: 0.8,
-              maxTokens: 300,
-              timeoutMs,
-              attempts: 1,
-              model: PRIMARY_MODEL,
-            })) as Record<string, unknown>;
-            const row = (raw ?? {}) as Record<string, unknown>;
-            const narration = cleanText(row.narration, 240);
-            const title = cleanText(row.title, 40) || b.acts[0].title;
-            const candidate: PlanBody = {
-              ...b,
-              acts: [{ ...b.acts[0], title, narration }, ...b.acts.slice(1)],
-            };
-            if (
-              isHookNarration(narration) &&
-              narration.length >= 45 &&
-              narration.length <= 80 &&
-              foreignWords({ ...b, acts: [candidate.acts[0]] }).length === 0
-            ) {
-              logger.info(`[StudioPlan] 훅 보정 성공 "${narration}"`);
-              consider(candidate, "repair(hook)");
-            } else {
-              logger.warn(`[StudioPlan] 훅 보정 미달 "${narration.slice(0, 40)}"`);
-            }
-          } catch (error) {
-            const reason = error instanceof Error ? error.message : "알 수 없는 오류";
-            logger.warn("[StudioPlan] 훅 보정 실패: " + reason, error);
-          }
-        }
-      }
+      await fixDefects("repair(fallback)");
     }
 
     const plan: PlanBody | null = getBest();
