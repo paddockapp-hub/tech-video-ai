@@ -54,21 +54,21 @@ export function createPostFx(
 
     // Vignette pulls the eye to the subject, the way a shot is lit on set.
     const vignette = new ShaderPass(VignetteShader);
-    vignette.uniforms.offset.value = 0.88;
-    vignette.uniforms.darkness.value = 0.68;
+    vignette.uniforms.offset.value = 0.9;
+    vignette.uniforms.darkness.value = 0.82;
     composer.addPass(vignette);
 
     // Film grain for a documentary look.
     const film = new FilmPass(options.grain ?? 0.25, false);
     composer.addPass(film);
 
-    // Cinematic grade: slight contrast lift, a touch of saturation and a cool
-    // shadow tint so the car reads against the dark stage.
+    // Cinematic grade: stronger contrast lift and a touch of saturation so the
+    // subject pops like a short-form explainer frame.
     const grade = new ShaderPass(ColorCorrectionShader);
     const g = options.grade;
-    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.18, 1.18, 1.2]));
-    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.12, 1.1, 1.06]));
-    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.018, 0.018, 0.032]));
+    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.22, 1.2, 1.24]));
+    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.16, 1.13, 1.1]));
+    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.014, 0.016, 0.03]));
     composer.addPass(grade);
 
     composer.addPass(new OutputPass());

@@ -18,12 +18,12 @@ import type { CamPose } from "./types";
 /** 주제 문자열로 3D 모델(모티프)을 고른다. 한국어·영어 키워드를 모두 본다. */
 const MOTIF_PATTERNS: [RegExp, string][] = [
   [/(달러|지폐|은행권|화폐|위조|banknote|dollar bill|currency|cash|money|treasury|mint)/i, "bill"],
-  [/(비행기|항공|제트|날개|동체|fuselage|aircraft|airplane|jet|wing|plane|cockpit)/i, "fuselage"],
-  [/(다리|교량|현수교|사장교|아치교|케이블교|트러스교|상판|와류|교각|거더|케이블|bridge|truss|viaduct|span|beam|civil|suspension|cable-stayed)/i, "bridge"],
-  [/(열차|기차|철도|지하철|자기부상|train|rail|maglev|locomotive|track)/i, "train"],
-  [/(터빈|엔진|로터|블레이드|압축기|모터|기어|축|turbine|engine|rotor|compressor|impeller|motor|gear)/i, "turbine"],
-  [/(파이프|압력|탱크|보일러|밸브|용기|배관|플랜트|화학|소재|pipe|pressure|tank|vessel|boiler|valve|plant|chemical)/i, "pressure"],
-  [/(자동차|승용차|스포츠카|차체|car|sedan|drift|v8|hatchback)/i, "car"],
+  [/(비행기|항공|제트|날개|동체|랜딩기어|착륙장치|fuselage|aircraft|airplane|jet|wing|plane|cockpit|landing gear)/i, "fuselage"],
+  [/(다리|교량|현수교|사장교|아치교|케이블교|트러스교|상판|와류|교각|거더|케이블|교대|받침|bridge|truss|viaduct|span|beam|civil|suspension|cable-stayed|pier|abutment)/i, "bridge"],
+  [/(열차|기차|철도|지하철|자기부상|차륜|레일|팬터그래프|train|rail|maglev|locomotive|track|pantograph|bogie)/i, "train"],
+  [/(터빈|엔진|로터|블레이드|압축기|모터|기어|축|베어링|샤프트|임펠러|펌프|turbine|engine|rotor|compressor|impeller|motor|gear|bearing|shaft|pump)/i, "turbine"],
+  [/(파이프|압력|탱크|보일러|밸브|용기|배관|플랜트|화학|소재|열교환기|실린더|노즐|pipe|pressure|tank|vessel|boiler|valve|plant|chemical|heat exchanger|cylinder|nozzle)/i, "pressure"],
+  [/(자동차|승용차|스포츠카|차체|브레이크|서스펜션|클러치|디퍼렌셜|스티어링|car|sedan|drift|v8|hatchback|brake|suspension|clutch|steering)/i, "car"],
 ];
 
 export function pickMotif(topic: string): string {
@@ -85,7 +85,8 @@ export class ForgeStage {
     // Same shadow filter as the MP4 renderer, so the preview matches the export.
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    // A little more exposure keeps the dark metal from going muddy in the MP4.
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -154,7 +155,7 @@ export class ForgeStage {
       this.look.orbit,
       this.model.focus[part - 1] ?? null,
       // 넓은 판형 모델(지폐)은 같은 줌이면 화면을 넘치므로 파고드는 정도를 줄인다
-      (ACT_ZOOM[part] ?? 0.52) * (this.motif === "bill" ? 0.62 : 1)
+      (ACT_ZOOM[part] ?? 0.52) * this.look.zoom * (this.motif === "bill" ? 0.62 : 1)
     );
     this.camera.position.set(pose.x, pose.y, pose.z);
     this.camera.lookAt(pose.tx, pose.ty, pose.tz);

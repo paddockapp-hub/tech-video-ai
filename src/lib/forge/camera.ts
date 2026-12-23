@@ -52,7 +52,7 @@ export function focusWeight(progress: number): number {
 // Per-act push-in strength. Acts 3–4 are the close inspections; the open and the
 // close of the film stay wide enough that the whole subject still reads, which is
 // what a studio render does before it cuts in.
-export const ACT_ZOOM: Record<number, number> = { 1: 0.35, 2: 0.4, 3: 0.75, 4: 0.75, 5: 0.4 };
+export const ACT_ZOOM: Record<number, number> = { 1: 0.42, 2: 0.56, 3: 0.92, 4: 0.95, 5: 0.48 };
 
 /**
  * Deterministic camera position for an act. Shared by the live stage and the
@@ -110,7 +110,7 @@ export function cameraPoseAt(
   // Never let the dolly run inside the subject: a close-up still needs room
   // for the geometry around the part to read. The rest of the magnification
   // comes from the lens instead of the tracks.
-  const pulled = Math.max(dist * (1 - 0.26 * lock), 4.6);
+  const pulled = Math.max(dist * (1 - 0.32 * lock), 4.2);
   const k = pulled / dist;
 
   return {
@@ -120,6 +120,6 @@ export function cameraPoseAt(
     tx,
     ty,
     tz,
-    fovScale: 1 - 0.26 * eased,
+    fovScale: 1 - 0.32 * eased,
   };
 }

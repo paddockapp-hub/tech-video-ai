@@ -180,8 +180,8 @@ export function lookForTopic(topic: string, motif = 'generic'): Look {
   const rand = mulberry32(hashString(key));
   const { key: familyKey, family } = familyFor(topic, motif);
 
-  const h = family.h + (rand() - 0.5) * 24;
-  const s = family.s + (rand() - 0.5) * 10;
+  const h = family.h + (rand() - 0.5) * 34;
+  const s = family.s + (rand() - 0.5) * 16;
   const accent = hslHex(h, s, 55 + rand() * 5);
   const alertHue = 350 + (rand() - 0.5) * 26;
   const alert = hslHex(alertHue, 88, 58);
@@ -200,24 +200,24 @@ export function lookForTopic(topic: string, motif = 'generic'): Look {
     id: familyKey,
     stage: family.stage,
     // Deep, saturated automotive paint rather than a flat grey body.
-    paint: hslHex(family.paintHue + (rand() - 0.5) * 14, 78 + rand() * 12, 40 + rand() * 10),
-    keyTint: hslHex(30 + rand() * 12, 24, 96),
+    paint: hslHex(family.paintHue + (rand() - 0.5) * 22, 74 + rand() * 18, 36 + rand() * 14),
+    keyTint: hslHex(30 + rand() * 16, 20 + rand() * 10, 94 + rand() * 4),
     tone: family.tone,
     accent,
     accentDim: hslHex(h, s * 0.75, 38),
     alert,
     warm,
-    bg: hslHex(bgHue - 4, 34, 70),
+    bg: hslHex(bgHue - 4, 30 + rand() * 14, 66 + rand() * 10),
     bgTop: skyTop,
     bgBottom: skyBottom,
     ground,
     floor: ground,
-    fog: hslHex(bgHue - 6, 38, 64),
-    bloom: 0.22 + rand() * 0.12,
-    grain: 0.05 + rand() * 0.04,
-    orbit: (rand() - 0.5) * 0.8,
+    fog: hslHex(bgHue - 6, 34 + rand() * 12, 60 + rand() * 10),
+    bloom: 0.26 + rand() * 0.18,
+    grain: 0.04 + rand() * 0.06,
+    orbit: (rand() - 0.5) * 1.1,
     variant: rand(),
-    zoom: 0.9 + rand() * 0.4,
+    zoom: 0.88 + rand() * 0.55,
   };
 
   if (cache.size > 80) cache.clear();

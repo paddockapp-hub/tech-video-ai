@@ -175,7 +175,8 @@ export async function renderEpisode(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  // Match the Forge stage exposure so the preview and the MP4 agree frame for frame.
+  renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   // Topic-specific grade: palette, framing bias and model variant are shared
