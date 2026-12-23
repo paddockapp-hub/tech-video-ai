@@ -28,6 +28,7 @@ function fmtTime(t: number): string {
 
 const VOICE_LABEL = {
   nvidia: 'NVIDIA',
+  edge: 'EDGE',
   openai: 'OPENAI',
   browser: 'BROWSER',
   unavailable: 'OFF',
@@ -35,6 +36,7 @@ const VOICE_LABEL = {
 
 const VOICE_TINT = {
   nvidia: '#76b900',
+  edge: '#7cc7ff',
   openai: '#2fd4e5',
   browser: '#ffb454',
   unavailable: '#64748b',

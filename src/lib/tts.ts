@@ -51,18 +51,32 @@ function bridges(): Bridge[] {
   return list;
 }
 
+/** 음성을 실제로 만든 엔진. 서버가 응답 헤더 x-tts-engine 으로 알려준다. */
+export type TtsEngine = 'nvidia' | 'edge';
+
+let lastEngine: TtsEngine | null = null;
+
 /** True when at least one narration bridge answers with a ready reply. */
 export async function ttsReady(): Promise<boolean> {
   for (const target of bridges()) {
     try {
       const res = await fetch(target.url, { method: 'GET', headers: target.headers });
       const type = res.headers.get('content-type') ?? '';
-      if (res.ok && type.includes('json')) return true;
+      if (res.ok && type.includes('json')) {
+        const body = (await res.json().catch(() => null)) as { engine?: string } | null;
+        if (body?.engine === 'edge' || body?.engine === 'nvidia') lastEngine = body.engine;
+        return true;
+      }
     } catch {
       // try the next bridge
     }
   }
   return false;
+}
+
+/** 엔진 이름(준비 상태 확인 또는 마지막 합성이 성공한 엔진). */
+export function ttsEngine(): TtsEngine | null {
+  return lastEngine;
 }
 
 function request(text: string, voice: string, language: string): Promise<Blob | null> {
@@ -81,6 +95,8 @@ function request(text: string, voice: string, language: string): Promise<Blob | 
         if (!res.ok) continue;
         const type = res.headers.get('content-type') ?? '';
         if (!type.includes('audio')) continue;
+        const engine = res.headers.get('x-tts-engine');
+        if (engine === 'edge' || engine === 'nvidia') lastEngine = engine;
         return await res.blob();
       } catch {
         // try the next bridge

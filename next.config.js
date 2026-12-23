@@ -6,6 +6,10 @@ const nextConfig = {
     instrumentationHook: true,
     // The OpenTelemetry SDK is Node only: keep it out of the webpack bundle.
     serverComponentsExternalPackages: [
+      // Edge TTS opens a WebSocket from the Node runtime. Bundling `ws` breaks
+      // its mask helper, so keep both packages as plain Node requires.
+      "msedge-tts",
+      "ws",
       "@opentelemetry/sdk-node",
       "@opentelemetry/auto-instrumentations-node",
       "@opentelemetry/exporter-trace-otlp-proto",

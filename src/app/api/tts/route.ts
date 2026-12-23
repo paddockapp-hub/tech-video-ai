@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -11,6 +12,11 @@ const DEFAULT_ENDPOINT =
 
 const KOREAN_VOICE = "Magpie-Multilingual.KO-KR.Aria";
 const ENGLISH_VOICE = "Magpie-Multilingual.EN-US.Aria";
+
+// 기본 음성: Microsoft Edge 신경망 음성(키 불필요, 서버에서만 호출).
+// NVIDIA Magpie 가 실패해도 나레이션이 실제로 들리도록 한다.
+const EDGE_KOREAN_VOICE = "ko-KR-SunHiNeural";
+const EDGE_ENGLISH_VOICE = "en-US-AriaNeural";
 
 /** 한국어 음절이 하나라도 있으면 한국어 음성으로 읽는다 */
 function pickVoice(text: string): { voice: string; language: string } {
@@ -62,6 +68,45 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Pro
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** XML 특수문자를 이스케이프한다 (Edge TTS 는 SSML 로 보낸다). */
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+/** Edge 신경망 TTS. MP3(24kHz 모노) 를 돌려주거나 null. */
+async function synthesizeEdge(text: string, language: string): Promise<Response | null> {
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 8_000, synthesisTimeoutMs: 15_000 });
+  try {
+    const voice = language === "ko-KR" ? EDGE_KOREAN_VOICE : EDGE_ENGLISH_VOICE;
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(escapeXml(text));
+    const chunks: Buffer[] = [];
+    await new Promise<void>((resolve, reject) => {
+      audioStream.on("data", (d: Buffer) => chunks.push(Buffer.from(d)));
+      audioStream.on("error", reject);
+      audioStream.on("close", () => resolve());
+      audioStream.on("end", () => resolve());
+    });
+    const audio = Buffer.concat(chunks);
+    if (!audio.length) return null;
+    return new Response(audio, { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+  } catch (err) {
+    logger.warn("[TTS] Edge 오류", err instanceof Error ? err.message : String(err));
+    return null;
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      // 연결이 이미 닫혔을 수 있다
+    }
   }
 }
 
@@ -160,34 +205,21 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS });
 }
 
-/** 준비 상태 확인: 스튜디오가 음성 배지에 NVIDIA를 바로 표시한다. */
+/** 준비 상태 확인: 스튜디오가 음성 배지에 실제 엔진(EDGE/NVIDIA)을 표시한다. */
 export async function GET() {
-  const key = process.env.NVIDIA_API_KEY;
-  const ready = Boolean(key) && !recentlyFailed();
-  return NextResponse.json(
-    { ok: ready, engine: ready ? "nvidia" : null },
-    { status: ready ? 200 : 503, headers: CORS },
-  );
+  // POST 는 Edge 를 먼저 시도하고 실패할 때만 NVIDIA 로 간다. 배지는 실제 순서대로 알린다.
+  return NextResponse.json({ ok: true, engine: "edge" }, { status: 200, headers: CORS });
 }
 
-export async function POST(req: Request) {
-  const key = process.env.NVIDIA_API_KEY;
-  if (!key) return NextResponse.json({ error: "TTS 설정 없음" }, { status: 503, headers: CORS });
-
-  const payload = await req.json().catch(() => ({ text: "" }));
-  const text = payload?.text;
-  if (typeof text !== "string" || !text.trim() || text.length > 1000)
-    return NextResponse.json({ error: "text는 1~1000자" }, { status: 400, headers: CORS });
-
+async function synthesizeNvidia(key: string, text: string, language: string, requestedVoice: string): Promise<Response | null> {
   // 음성 우선순위: 요청이 보낸 음성 → .env 의 음성 이름 → 언어별 기본 음성
   const picked = pickVoice(text);
-  const requestedVoice = typeof payload?.voice === "string" ? payload.voice.trim() : "";
   const envVoice = modelAsVoice(ttsModel(), picked.language);
   const voice = requestedVoice || envVoice || picked.voice;
 
   const form = new FormData();
-  form.append("text", text.trim());
-  form.append("language", picked.language);
+  form.append("text", text);
+  form.append("language", language);
   form.append("voice", voice);
   form.append("encoding", "LINEAR_PCM");
   form.append("sample_rate_hz", "22050");
@@ -196,23 +228,52 @@ export async function POST(req: Request) {
   if (model && !/^Magpie-Multilingual\./i.test(model)) form.append("model", model);
 
   const res = await synthesize(key, form);
-  if (!res) {
-    return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502, headers: CORS });
-  }
+  if (!res) return null;
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     logger.warn("[TTS] NVIDIA 오류", detail.slice(0, 200), {
       "http.response.status_code": res.status,
     });
     markFailure();
-    return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502, headers: CORS });
+    return null;
+  }
+  markSuccess();
+  const audio = await res.arrayBuffer();
+  return new Response(audio, { status: 200, headers: { "Content-Type": "audio/wav" } });
+}
+
+export async function POST(req: Request) {
+  const payload = await req.json().catch(() => ({ text: "" }));
+  const text = payload?.text;
+  if (typeof text !== "string" || !text.trim() || text.length > 1000)
+    return NextResponse.json({ error: "text는 1~1000자" }, { status: 400, headers: CORS });
+
+  const clean = text.trim();
+  const language = pickVoice(clean).language;
+  const requestedVoice = typeof payload?.voice === "string" ? payload.voice.trim() : "";
+
+  // 1) Edge 신경망 TTS (빠르고 키 불필요)
+  let audio = await synthesizeEdge(clean, language);
+  let engine = "edge";
+
+  // 2) Edge 실패 시 NVIDIA Magpie
+  if (!audio) {
+    const key = process.env.NVIDIA_API_KEY;
+    if (key) {
+      audio = await synthesizeNvidia(key, clean, language, requestedVoice);
+      engine = "nvidia";
+    }
   }
 
-  markSuccess();
-  return new Response(await res.arrayBuffer(), {
+  if (!audio) {
+    return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502, headers: CORS });
+  }
+
+  return new Response(await audio.arrayBuffer(), {
     headers: {
       ...CORS,
-      "Content-Type": "audio/wav",
+      "Content-Type": audio.headers.get("Content-Type") || "audio/mpeg",
+      "x-tts-engine": engine,
       "Cache-Control": "no-store",
     },
   });

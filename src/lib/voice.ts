@@ -1,13 +1,13 @@
 /**
  * Narration bridge.
- * 1. NVIDIA Magpie TTS through the local /api/tts bridge → real WAV narration.
+ * 1. /api/tts → Edge neural TTS (default) or NVIDIA Magpie TTS, real audio.
  * 2. Otherwise OpenAI TTS through the Supabase edge function (when the operator
  *    has set OPENAI_API_KEY).
  * 3. Otherwise the browser's en-US speech engine.
  * 4. Otherwise silent playback with captions.
  */
 
-import { synthesizeNarration, ttsReady } from './tts';
+import { synthesizeNarration, ttsEngine, ttsReady } from './tts';
 
 export interface PhraseSpan {
   text: string;
@@ -15,7 +15,7 @@ export interface PhraseSpan {
   dur: number;
 }
 
-export type TtsMode = 'nvidia' | 'openai' | 'browser' | 'unavailable';
+export type TtsMode = 'nvidia' | 'edge' | 'openai' | 'browser' | 'unavailable';
 
 export interface SpeakOptions {
   /** Target speaking rate; 1 is natural pace. */
@@ -128,7 +128,7 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
     });
     el.play().catch(() => {});
     return {
-      mode: 'nvidia',
+      mode: ttsEngine() === 'edge' ? 'edge' : 'nvidia',
       stop: () => {
         el.pause();
         el.currentTime = 0;
@@ -182,7 +182,7 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
 
 export async function ttsMode(): Promise<TtsMode> {
   if (typeof window === 'undefined') return 'unavailable';
-  if (await ttsReady()) return 'nvidia';
+  if (await ttsReady()) return ttsEngine() ?? 'nvidia';
   if ('speechSynthesis' in window && pickEnUsVoice()) return 'browser';
   return 'unavailable';
 }
