@@ -41,7 +41,7 @@ export default function LoginPage() {
 
   function fillAdminDemo() {
     setEmail("admin@shortsmaking.ai");
-    setPassword("admin1234!");
+    setPassword("ckdgh0828!");
   }
 
   return (
