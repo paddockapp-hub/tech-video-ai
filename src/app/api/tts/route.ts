@@ -30,29 +30,122 @@ function modelAsVoice(model: string, language: string): string {
   return model.toUpperCase().includes(`.${language.toUpperCase()}.`) ? model : "";
 }
 
-async function synthesize(key: string, body: FormData): Promise<Response> {
-  const endpoint = process.env.NVIDIA_TTS_ENDPOINT || DEFAULT_ENDPOINT;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    // 제공자가 응답 없이 매달려도 요청이 무한정 열려 있지 않게 20초 상한을 둔다
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav" },
-        body,
-        signal: controller.signal,
-      });
-      if (res.ok) return res;
-      // 일시적 혼잡(429/5xx)만 한 번 재시도
-      if (res.status !== 429 && res.status < 500) return res;
-      if (attempt === 1) return res;
-    } finally {
-      clearTimeout(timer);
-    }
-    await new Promise((r) => setTimeout(r, 700));
+// NVCF 는 기본 5초만 블록하고 이후 202 + reqid 를 돌려준다. 폴링으로 결과를
+// 받아오기 위해 헤더를 명시적으로 설정한다.
+const POLL_SECONDS = "5";
+const POLL_STATUS_BASE = "https://api.nvcf.nvidia.com/v2/nvcf/pexec/status";
+
+/** 실패 캐시: 최근 실패 시점. 준비 상태 GET 이 거짓 양성을 내지 않도록 한다. */
+let lastFailureAt = 0;
+const FAILURE_TTL_MS = 2 * 60 * 1000;
+
+function markFailure(): void {
+  lastFailureAt = Date.now();
+}
+
+function markSuccess(): void {
+  lastFailureAt = 0;
+}
+
+function recentlyFailed(): boolean {
+  return lastFailureAt > 0 && Date.now() - lastFailureAt < FAILURE_TTL_MS;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
-  throw new Error("unreachable");
+}
+
+/** NVCF 비동기 결과를 폴링으로 받아온다. 오디오 Response 를 돌려주거나 null. */
+async function pollResult(key: string, reqid: string, deadline: number): Promise<Response | null> {
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetchWithTimeout(
+        `${POLL_STATUS_BASE}/${reqid}`,
+        { method: "GET", headers: { Authorization: `Bearer ${key}`, "NVCF-POLL-SECONDS": "10" } },
+        15_000,
+      );
+      if (res.status === 200) return res;
+      if (res.status === 202) {
+        await sleep(1000);
+        continue;
+      }
+      // 4xx/5xx → 실패
+      return res;
+    } catch {
+      await sleep(1000);
+    }
+  }
+  return null;
+}
+
+async function synthesize(key: string, body: FormData): Promise<Response | null> {
+  const endpoint = process.env.NVIDIA_TTS_ENDPOINT || DEFAULT_ENDPOINT;
+  let res: Response | null = null;
+  try {
+    res = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav", "NVCF-POLL-SECONDS": POLL_SECONDS },
+        body,
+      },
+      10_000,
+    );
+  } catch {
+    res = null;
+  }
+
+  if (!res) return null;
+
+  // 동기 성공
+  if (res.status === 200) return res;
+
+  // 비동기: 폴링
+  if (res.status === 202) {
+    const reqid = res.headers.get("nvcf-reqid");
+    if (reqid) {
+      const polled = await pollResult(key, reqid, Date.now() + 15_000);
+      if (polled && polled.status === 200) return polled;
+      if (polled) res = polled;
+    }
+  }
+
+  // 429 만 한 번 더 시도
+  if (res.status === 429) {
+    await sleep(700);
+    try {
+      const retry = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, Accept: "audio/wav", "NVCF-POLL-SECONDS": POLL_SECONDS },
+          body,
+        },
+        10_000,
+      );
+      if (retry.status === 200) return retry;
+      res = retry;
+    } catch {
+      // fall through to failure
+    }
+  }
+
+  // 4xx/5xx 는 백엔드 실패로 간주
+  if (res.status < 200 || res.status >= 300) {
+    markFailure();
+    return null;
+  }
+  return res;
 }
 
 // Lovable 앱(다른 출처)도 같은 음성 API를 쓸 수 있게 한다.
@@ -69,7 +162,8 @@ export async function OPTIONS() {
 
 /** 준비 상태 확인: 스튜디오가 음성 배지에 NVIDIA를 바로 표시한다. */
 export async function GET() {
-  const ready = Boolean(process.env.NVIDIA_API_KEY);
+  const key = process.env.NVIDIA_API_KEY;
+  const ready = Boolean(key) && !recentlyFailed();
   return NextResponse.json(
     { ok: ready, engine: ready ? "nvidia" : null },
     { status: ready ? 200 : 503, headers: CORS },
@@ -101,10 +195,8 @@ export async function POST(req: Request) {
   const model = ttsModel();
   if (model && !/^Magpie-Multilingual\./i.test(model)) form.append("model", model);
 
-  let res: Response;
-  try {
-    res = await synthesize(key, form);
-  } catch {
+  const res = await synthesize(key, form);
+  if (!res) {
     return NextResponse.json({ error: "TTS 제공자 연결 실패" }, { status: 502, headers: CORS });
   }
   if (!res.ok) {
@@ -112,9 +204,11 @@ export async function POST(req: Request) {
     logger.warn("[TTS] NVIDIA 오류", detail.slice(0, 200), {
       "http.response.status_code": res.status,
     });
+    markFailure();
     return NextResponse.json({ error: "TTS 제공자 오류" }, { status: 502, headers: CORS });
   }
 
+  markSuccess();
   return new Response(await res.arrayBuffer(), {
     headers: {
       ...CORS,
