@@ -93,8 +93,8 @@ function titleCard(
   word: string,
 ): void {
   const local = time - scene.start;
-  if (local < 0 || local > 2.2) return;
-  const alpha = clamp01(local / 0.16) * clamp01((2.2 - local) / 0.5);
+  if (local < 0 || local > 2.6) return;
+  const alpha = clamp01(local / 0.14) * clamp01((2.6 - local) / 0.45);
   if (alpha <= 0.001) return;
 
   ctx.save();
@@ -109,7 +109,7 @@ function titleCard(
   const text = scene.title.toUpperCase();
   const maxWidth = W - 120 * k;
   const lines: string[] = [];
-  ctx.font = `700 ${104 * k}px ${DISPLAY}`;
+  ctx.font = `800 ${112 * k}px ${DISPLAY}`;
   let current = '';
   for (const part of text.split(' ')) {
     const next = current ? `${current} ${part}` : part;
@@ -123,8 +123,8 @@ function titleCard(
   if (current) lines.push(current);
 
   lines.forEach((line, i) => {
-    const y = H * 0.33 + (i - (lines.length - 1) / 2) * 112 * k - slide;
-    outlined(ctx, line, W / 2, y, '#ffffff', '#0d0f12', 16 * k);
+    const y = H * 0.33 + (i - (lines.length - 1) / 2) * 120 * k - slide;
+    outlined(ctx, line, W / 2, y, '#ffffff', '#0a0c10', 18 * k);
   });
 
   ctx.restore();

@@ -33,13 +33,13 @@ export function pickMotif(topic: string): string {
   return "generic";
 }
 
-/** 5막 카메라 동선 — 첫 컷은 와이드, 3~4막은 디테일로 파고든다. */
+/** 5막 카메라 동선 — 1막은 와이드 훅, 3~4막은 결함 부위를 강하게 파고든다. */
 const ACT_POSES: Record<number, { from: CamPose; to: CamPose }> = {
-  1: { from: { r: 11.0, theta: -0.72, phi: 1.36 }, to: { r: 8.9, theta: 0.16, phi: 1.4 } },
-  2: { from: { r: 8.9, theta: 0.16, phi: 1.4 }, to: { r: 9.6, theta: 1.02, phi: 1.44 } },
-  3: { from: { r: 9.6, theta: 1.02, phi: 1.44 }, to: { r: 7.9, theta: 0.16, phi: 1.38 } },
-  4: { from: { r: 7.9, theta: 0.16, phi: 1.38 }, to: { r: 7.2, theta: -0.54, phi: 1.42 } },
-  5: { from: { r: 10.0, theta: -1.02, phi: 1.36 }, to: { r: 12.2, theta: -1.56, phi: 1.5 } },
+  1: { from: { r: 11.6, theta: -0.82, phi: 1.34 }, to: { r: 8.8, theta: 0.18, phi: 1.4 } },
+  2: { from: { r: 8.8, theta: 0.18, phi: 1.4 }, to: { r: 9.2, theta: 0.98, phi: 1.44 } },
+  3: { from: { r: 9.2, theta: 0.98, phi: 1.44 }, to: { r: 7.6, theta: 0.12, phi: 1.38 } },
+  4: { from: { r: 7.6, theta: 0.12, phi: 1.38 }, to: { r: 6.9, theta: -0.58, phi: 1.42 } },
+  5: { from: { r: 10.2, theta: -1.08, phi: 1.36 }, to: { r: 12.8, theta: -1.62, phi: 1.5 } },
 };
 
 export interface ForgeStageOptions {

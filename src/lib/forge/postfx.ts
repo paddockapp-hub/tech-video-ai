@@ -54,14 +54,20 @@ export function createPostFx(
 
     // Vignette pulls the eye to the subject, the way a shot is lit on set.
     const vignette = new ShaderPass(VignetteShader);
+<<<<<<< HEAD
     vignette.uniforms.offset.value = 0.9;
     vignette.uniforms.darkness.value = 0.82;
+=======
+    vignette.uniforms.offset.value = 0.86;
+    vignette.uniforms.darkness.value = 0.78;
+>>>>>>> d2b79b1 (Raise Forge video quality with stronger close-ups, bloom, grain, and soft shadows; update script plan prompt for engineering shorts mystery format)
     composer.addPass(vignette);
 
     // Film grain for a documentary look.
-    const film = new FilmPass(options.grain ?? 0.25, false);
+    const film = new FilmPass(options.grain ?? 0.24, false);
     composer.addPass(film);
 
+<<<<<<< HEAD
     // Cinematic grade: stronger contrast lift and a touch of saturation so the
     // subject pops like a short-form explainer frame.
     const grade = new ShaderPass(ColorCorrectionShader);
@@ -69,6 +75,15 @@ export function createPostFx(
     grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.22, 1.2, 1.24]));
     grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.16, 1.13, 1.1]));
     grade.uniforms.addRGB.value.set(...(g?.add ?? [0.014, 0.016, 0.03]));
+=======
+    // Cinematic grade: stronger contrast and a cleaner neutral lift so the
+    // subject pops like a polished engineering short.
+    const grade = new ShaderPass(ColorCorrectionShader);
+    const g = options.grade;
+    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.22, 1.2, 1.22]));
+    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.14, 1.12, 1.08]));
+    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.012, 0.012, 0.02]));
+>>>>>>> d2b79b1 (Raise Forge video quality with stronger close-ups, bloom, grain, and soft shadows; update script plan prompt for engineering shorts mystery format)
     composer.addPass(grade);
 
     composer.addPass(new OutputPass());
