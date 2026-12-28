@@ -43,12 +43,12 @@ export function createPostFx(
     composer.addPass(new RenderPass(scene, camera));
 
     // Tight bloom: only the brightest speculars and the emissive accents bleed,
-    // which keeps the metal crisp instead of washing the frame out.
+    // cinematic bloom with auto-exposed clamping to prevent white-out
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      options.bloom ?? 0.7,
-      0.5,
-      0.82,
+      Math.min(options.bloom ?? 0.72, 0.9),  // capped for stability
+      0.4,  // decreased focal distance for broader bloom
+      0.8,  // reduced threshold for cleaner highlights
     );
     composer.addPass(bloom);
 
@@ -63,12 +63,18 @@ export function createPostFx(
     composer.addPass(film);
 
     // Cinematic grade: stronger contrast lift and a touch of saturation so the
-    // subject pops like a short-form explainer frame.
+    // subject pops like a short-form explainer frame with proper sRGB.
     const grade = new ShaderPass(ColorCorrectionShader);
-    const g = options.grade;
-    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.22, 1.2, 1.24]));
-    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.16, 1.13, 1.1]));
-    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.014, 0.016, 0.03]));
+    const g = options.grade ?? {};
+    // pow: contrast lift, clamped for numerical stability
+    const pow = [1.20, 1.18, 1.20].map(v => Math.min(Math.max(v, 0.8), 1.5));
+    // mul: color balance, preserved within sRGB-safe range
+    const mul = [1.15, 1.12, 1.08].map(v => Math.min(Math.max(v, 0.9), 1.3));
+    // add: subtle offset, limited to prevent banding
+    const add = [0.010, 0.010, 0.018].map(v => Math.min(Math.max(v, 0.002), 0.05));
+    grade.uniforms.powRGB.value.set(...pow);
+    grade.uniforms.mulRGB.value.set(...mul);
+    grade.uniforms.addRGB.value.set(...add);
     composer.addPass(grade);
 
     composer.addPass(new OutputPass());

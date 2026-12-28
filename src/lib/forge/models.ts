@@ -343,12 +343,42 @@ function buildFuselage(): ReturnType<BuildFn> {
   }
 
   const update: Scene3D['update'] = (act, progress, time) => {
-    crack.visible = act === 3 && progress > 0.4;
-    if (crack.visible) crack.scale.setScalar(0.5 + (progress - 0.4) * 1.6);
-    pulseHeat(heatPatch, act, progress, time);
-    pulseFlow(flowLines, act, time);
-    const swell = act === 2 ? 1 + 0.012 * Math.sin(time * 2) : 1;
-    group.scale.setScalar(swell);
+    // Act 1: Wide opening shot with subtle orbit
+    if (act === 1) {
+      const orbit = 0.3 * Math.sin(time * 0.3);
+      group.position.x += orbit;
+      group.rotation.z += 0.01 * progress;
+    }
+    // Act 2: Subtle scale pulse and flow initialization
+    if (act === 2) {
+      const pulse = 0.5 * Math.sin(progress * Math.PI * 1.5);
+      group.scale.setScalar(1 + pulse);
+      if (progress > 0.3) pulseFlow(flowLines, act, time);
+    }
+    // Act 3: Crack reveal with animated growth
+    if (act === 3) {
+      crack.visible = progress > 0.4;
+      if (crack.visible) {
+        const growth = (progress - 0.4) * 2.0;
+        crack.scale.setScalar(0.5 + growth * growth);
+      }
+      pulseHeat(heatPatch, act, progress, time);
+    }
+    // Act 4: Flow intensification and heat dissipation
+    if (act === 4) {
+      if (progress > 0.2) pulseFlow(flowLines, act, time);
+      pulseHeat(heatPatch, act, progress, time);
+      const dissipation = 1 - (progress - 0.3) * 0.8;
+      (heatPatch.material as THREE.MeshStandardMaterial).opacity = Math.max(0.1, dissipation);
+    }
+    // Act 5: Final settle and fade-out
+    if (act === 5) {
+      const fade = 1 - progress;
+      group.scale.setScalar(fade);
+      if (heatPatch) (heatPatch.material as THREE.MeshStandardMaterial).opacity = fade * 0.5;
+    }
+    // Common: subtle time-based rotation for all acts
+    group.rotation.y += 0.002 * progress;
   };
 
   return { group, weakPoint: weak, update };
