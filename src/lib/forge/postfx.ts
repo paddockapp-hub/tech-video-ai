@@ -46,7 +46,7 @@ export function createPostFx(
     // which keeps the metal crisp instead of washing the frame out.
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      options.bloom ?? 0.7,
+      options.bloom ?? 0.72,
       0.5,
       0.82,
     );
@@ -54,8 +54,8 @@ export function createPostFx(
 
     // Vignette pulls the eye to the subject, the way a shot is lit on set.
     const vignette = new ShaderPass(VignetteShader);
-    vignette.uniforms.offset.value = 0.9;
-    vignette.uniforms.darkness.value = 0.82;
+    vignette.uniforms.offset.value = 0.88;
+    vignette.uniforms.darkness.value = 0.80;
     composer.addPass(vignette);
 
     // Film grain for a documentary look.
@@ -66,9 +66,9 @@ export function createPostFx(
     // subject pops like a short-form explainer frame.
     const grade = new ShaderPass(ColorCorrectionShader);
     const g = options.grade;
-    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.22, 1.2, 1.24]));
-    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.16, 1.13, 1.1]));
-    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.014, 0.016, 0.03]));
+    grade.uniforms.powRGB.value.set(...(g?.pow ?? [1.20, 1.18, 1.20]));
+    grade.uniforms.mulRGB.value.set(...(g?.mul ?? [1.15, 1.12, 1.08]));
+    grade.uniforms.addRGB.value.set(...(g?.add ?? [0.010, 0.010, 0.018]));
     composer.addPass(grade);
 
     composer.addPass(new OutputPass());

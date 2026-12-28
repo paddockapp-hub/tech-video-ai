@@ -35,11 +35,11 @@ export function pickMotif(topic: string): string {
 
 /** 5막 카메라 동선 — 첫 컷은 와이드, 3~4막은 디테일로 파고든다. */
 const ACT_POSES: Record<number, { from: CamPose; to: CamPose }> = {
-  1: { from: { r: 11.0, theta: -0.72, phi: 1.36 }, to: { r: 8.9, theta: 0.16, phi: 1.4 } },
-  2: { from: { r: 8.9, theta: 0.16, phi: 1.4 }, to: { r: 9.6, theta: 1.02, phi: 1.44 } },
-  3: { from: { r: 9.6, theta: 1.02, phi: 1.44 }, to: { r: 7.9, theta: 0.16, phi: 1.38 } },
-  4: { from: { r: 7.9, theta: 0.16, phi: 1.38 }, to: { r: 7.2, theta: -0.54, phi: 1.42 } },
-  5: { from: { r: 10.0, theta: -1.02, phi: 1.36 }, to: { r: 12.2, theta: -1.56, phi: 1.5 } },
+  1: { from: { r: 11.5, theta: -0.80, phi: 1.34 }, to: { r: 9.2, theta: 0.10, phi: 1.38 } },
+  2: { from: { r: 9.2, theta: 0.10, phi: 1.38 }, to: { r: 9.6, theta: 0.80, phi: 1.42 } },
+  3: { from: { r: 9.6, theta: 0.80, phi: 1.42 }, to: { r: 7.5, theta: 0.05, phi: 1.34 } },
+  4: { from: { r: 7.5, theta: 0.05, phi: 1.34 }, to: { r: 6.8, theta: -0.40, phi: 1.38 } },
+  5: { from: { r: 10.8, theta: -1.10, phi: 1.32 }, to: { r: 12.5, theta: -1.55, phi: 1.48 } },
 };
 
 export interface ForgeStageOptions {
