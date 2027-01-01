@@ -34,7 +34,7 @@ function PostFX({ look }: { look: Look }) {
       fx.current?.dispose();
       fx.current = null;
     };
-  }, [gl, scene, camera, look]);
+  }, [gl, scene, camera, look, size.width, size.height]);
 
   useEffect(() => {
     fx.current?.setSize(size.width, size.height);

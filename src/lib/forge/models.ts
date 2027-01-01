@@ -342,17 +342,27 @@ function buildFuselage(): ReturnType<BuildFn> {
     group.add(line);
   }
 
+  const baseScale = group.scale.x;
   const update: Scene3D['update'] = (act, progress, time) => {
+    // Reset every animated transform from the model baseline. The live preview
+    // and frame renderer can revisit earlier acts, so incremental transforms
+    // would otherwise drift and make the exported shot differ from its preview.
+    group.position.x = 0;
+    group.rotation.set(0, 0, 0);
+    group.scale.setScalar(baseScale);
+    crack.visible = false;
+    (heatPatch.material as THREE.MeshStandardMaterial).opacity = 1;
+
     // Act 1: Wide opening shot with subtle orbit
     if (act === 1) {
       const orbit = 0.3 * Math.sin(time * 0.3);
-      group.position.x += orbit;
-      group.rotation.z += 0.01 * progress;
+      group.position.x = orbit;
+      group.rotation.z = 0.025 * Math.sin(progress * Math.PI);
     }
     // Act 2: Subtle scale pulse and flow initialization
     if (act === 2) {
       const pulse = 0.5 * Math.sin(progress * Math.PI * 1.5);
-      group.scale.setScalar(1 + pulse);
+      group.scale.setScalar(baseScale * (1 + pulse));
       if (progress > 0.3) pulseFlow(flowLines, act, time);
     }
     // Act 3: Crack reveal with animated growth
@@ -374,7 +384,7 @@ function buildFuselage(): ReturnType<BuildFn> {
     // Act 5: Final settle and fade-out
     if (act === 5) {
       const fade = 1 - progress;
-      group.scale.setScalar(fade);
+      group.scale.setScalar(baseScale * (0.96 + 0.04 * fade));
       if (heatPatch) (heatPatch.material as THREE.MeshStandardMaterial).opacity = fade * 0.5;
     }
     // Common: subtle time-based rotation for all acts
